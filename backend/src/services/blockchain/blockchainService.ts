@@ -354,3 +354,83 @@ export async function verifyOnChain(
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// Write operations — Revocation (Phase 4)
+// ---------------------------------------------------------------------------
+
+/** Result returned by a successful on-chain revocation */
+export interface OnChainRevocationResult {
+  txHash: string;
+  blockNumber: number;
+  /** Unix timestamp (seconds) from the CertificateRevoked event */
+  revokedAt: number;
+}
+
+/**
+ * Revoke a certificate on the CertificateRegistry smart contract.
+ *
+ * Requires OWNER_PRIVATE_KEY — the contract is Ownable and only the owner
+ * may revoke certificates.
+ *
+ * Contract revert reasons surfaced via extractRevertReason():
+ *  - "Certificate not found"       → caller should map to HTTP 404
+ *  - "Certificate already revoked" → caller should map to HTTP 409
+ *
+ * @param certificateId  - Unique identifier of the certificate to revoke
+ * @returns Promise resolving to on-chain revocation details
+ * @throws If the transaction reverts or the node is unreachable
+ */
+export async function revokeOnChain(
+  certificateId: string
+): Promise<OnChainRevocationResult> {
+  const contract = getOwnerContract(); // throws if OWNER_PRIVATE_KEY missing
+
+  let receipt: TransactionReceipt | null;
+
+  try {
+    // Fetch current on-chain nonce explicitly to avoid stale nonce caching
+    const signer = contract.runner as import("ethers").Signer;
+    const signerAddress = await signer.getAddress();
+    const signerProvider = signer.provider!;
+    const nonce = await signerProvider.getTransactionCount(signerAddress, "latest");
+
+    const tx = await contract.revokeCertificate(certificateId, { nonce });
+    receipt = await tx.wait(1) as TransactionReceipt | null;
+  } catch (err: unknown) {
+    const message = extractRevertReason(err) ?? String(err);
+    throw new Error(`[blockchain] revokeCertificate failed: ${message}`);
+  }
+
+  if (!receipt) {
+    throw new Error(
+      "[blockchain] Revocation transaction submitted but receipt was null — the node may have dropped it."
+    );
+  }
+
+  // Parse the CertificateRevoked event to get revokedAt timestamp
+  let revokedAt = Math.floor(Date.now() / 1000); // fallback: current time
+
+  try {
+    const iface = contract.interface;
+    for (const log of receipt.logs as Log[]) {
+      try {
+        const parsed = iface.parseLog({ topics: [...log.topics], data: log.data });
+        if (parsed && parsed.name === "CertificateRevoked") {
+          revokedAt = Number(parsed.args[2]); // revokedAt (3rd arg)
+          break;
+        }
+      } catch {
+        // Skip unparseable logs from other contracts
+      }
+    }
+  } catch {
+    // Event parsing failed — use fallback timestamp (non-fatal)
+  }
+
+  return {
+    txHash: receipt.hash,
+    blockNumber: receipt.blockNumber,
+    revokedAt,
+  };
+}

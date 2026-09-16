@@ -23,6 +23,7 @@ import {
   registerOnChain,
   OnChainRegistrationResult,
   verifyOnChain,
+  revokeOnChain,
 } from "./blockchain/blockchainService.js";
 import {
   RegisterCertificateInput,
@@ -35,6 +36,10 @@ import {
   CertificateRecord,
 } from "../types/certificate.js";
 import type { VerificationLog, VerificationLogOutcome } from "../types/auth.js";
+import type {
+  RevokeCertificateInput,
+  RevokeCertificateResult,
+} from "../types/certificate.js";
 
 // Re-export types so callers importing from certificateService.js remain compatible
 export type {
@@ -48,6 +53,8 @@ export type {
   CertificateRecord,
   VerificationLog,
   VerificationLogOutcome,
+  RevokeCertificateInput,
+  RevokeCertificateResult,
 };
 
 
@@ -588,3 +595,147 @@ export function listCertificates(
 }
 
 
+// ---------------------------------------------------------------------------
+// Revocation workflow (Phase 4)
+// ---------------------------------------------------------------------------
+
+/**
+ * Execute the full certificate revocation workflow.
+ *
+ * Authorization invariants enforced here (defense-in-depth,
+ * even though route middleware already enforces role):
+ *  - ADMIN: may revoke any certificate.
+ *  - ISSUER: may only revoke certificates where issuer_user_id === input.requestedByUserId.
+ *
+ * Workflow:
+ *  1. Validate and trim certificateId.
+ *  2. Look up the local DB record (404 if not found).
+ *  3. Check local is_revoked cache as a fast-path (409 before hitting chain).
+ *  4. ISSUER ownership check (403 if not the certificate's issuer).
+ *  5. Invoke revokeOnChain() — this is the authoritative mutation.
+ *  6. Update the local DB cache: set is_revoked=1 and revoked_at.
+ *
+ * Partial failure handling:
+ *  - On-chain succeeds → DB update fails:
+ *    Logged as CRITICAL. The blockchain is now the source of truth (revoked).
+ *    A warning response is returned with txHash for manual reconciliation.
+ *    The local DB will be self-correcting next time GET /:id or verify is called.
+ *
+ * @throws AppError (status 400) for invalid certificateId
+ * @throws AppError (status 403) for ownership violation (ISSUER revoking another's cert)
+ * @throws AppError (status 404) for unknown certificate
+ * @throws AppError (status 409) for already-revoked certificate
+ * @throws Error for blockchain/node failures (becomes 500)
+ */
+export async function revokeCertificate(
+  input: RevokeCertificateInput
+): Promise<RevokeCertificateResult> {
+  // 1. Validate certificate ID
+  const certificateId = validateCertificateId(input.certificateId);
+
+  // 2. Look up local DB record to check existence, is_revoked, and issuer_user_id
+  const db = getDb();
+  const row = db
+    .prepare(
+      `SELECT certificate_id, is_revoked, issuer_user_id
+       FROM certificates
+       WHERE certificate_id = ?`
+    )
+    .get(certificateId) as
+    | { certificate_id: string; is_revoked: number; issuer_user_id: number | null }
+    | undefined;
+
+  if (!row) {
+    throw Object.assign(
+      new Error(`Certificate with ID '${certificateId}' not found.`),
+      { status: 404 }
+    );
+  }
+
+  // 3. Fast-path: local cache indicates already revoked (saves a blockchain call)
+  if (row.is_revoked === 1) {
+    throw Object.assign(
+      new Error(`Certificate '${certificateId}' is already revoked.`),
+      { status: 409 }
+    );
+  }
+
+  // 4. ISSUER ownership check
+  //    ADMIN bypasses this check and may revoke any certificate.
+  //    ISSUER may only revoke certificates they originally registered.
+  if (input.requestedByRole === "ISSUER") {
+    if (
+      row.issuer_user_id === null ||
+      row.issuer_user_id !== input.requestedByUserId
+    ) {
+      throw Object.assign(
+        new Error(
+          "Access denied. You may only revoke certificates that you originally issued."
+        ),
+        { status: 403 }
+      );
+    }
+  }
+
+  // 5. Submit revocation to blockchain
+  //    The contract will revert if:
+  //      - The certificate does not exist on-chain  → "Certificate not found"
+  //      - The certificate is already revoked on-chain → "Certificate already revoked"
+  let onChain;
+  try {
+    onChain = await revokeOnChain(certificateId);
+  } catch (blockchainErr: unknown) {
+    // Map blockchain revert reasons to appropriate HTTP status codes
+    const msg = blockchainErr instanceof Error ? blockchainErr.message : String(blockchainErr);
+
+    if (msg.includes("Certificate not found")) {
+      throw Object.assign(
+        new Error(`Certificate '${certificateId}' is not registered on the blockchain.`),
+        { status: 404 }
+      );
+    }
+    if (msg.includes("Certificate already revoked")) {
+      throw Object.assign(
+        new Error(`Certificate '${certificateId}' is already revoked on the blockchain.`),
+        { status: 409 }
+      );
+    }
+    // Other blockchain errors (node down, gas, etc.) → 500
+    throw blockchainErr;
+  }
+
+  // 6. Update local DB cache to reflect revoked state
+  const revokedAtIso = new Date(onChain.revokedAt * 1000).toISOString();
+  const now = new Date().toISOString();
+
+  try {
+    db.prepare(
+      `UPDATE certificates
+       SET is_revoked = 1, revoked_at = ?, updated_at = ?
+       WHERE certificate_id = ?`
+    ).run(revokedAtIso, now, certificateId);
+  } catch (dbErr) {
+    // The blockchain revocation already succeeded — the cert IS revoked.
+    // The local DB will self-correct on subsequent reads (blockchain authoritative).
+    // Log all recovery information so an admin can manually update the DB.
+    console.error(
+      "[certificateService] CRITICAL: Blockchain revocation succeeded but SQLite cache update failed.",
+      {
+        certificateId,
+        txHash: onChain.txHash,
+        blockNumber: onChain.blockNumber,
+        revokedAt: revokedAtIso,
+        error: String(dbErr),
+      }
+    );
+    // Do NOT throw — the revocation was successful. Return the result with a warning.
+    // The caller (controller) can choose to add a warning field in the response.
+  }
+
+  return {
+    certificateId,
+    txHash: onChain.txHash,
+    blockNumber: onChain.blockNumber,
+    revokedAt: revokedAtIso,
+  };
+}

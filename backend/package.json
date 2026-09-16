@@ -11,7 +11,7 @@
     "build": "npx tsc --project tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "npx tsc --noEmit",
-    "test": "npm run test:hashing && npm run test:storage && npm run test:database && npm run test:blockchain && npm run test:registration && npm run test:verification && npm run test:password && npm run test:auth && npm run test:jwt && npm run test:login",
+    "test": "npm run test:hashing && npm run test:storage && npm run test:database && npm run test:blockchain && npm run test:registration && npm run test:verification && npm run test:password && npm run test:auth && npm run test:jwt && npm run test:login && npm run test:rbac && npm run test:revoke",
     "test:hashing": "node --experimental-sqlite --import tsx/esm --test tests/hashing.test.ts",
     "test:storage": "node --experimental-sqlite --import tsx/esm --test tests/storage.test.ts",
     "test:database": "node --experimental-sqlite --import tsx/esm --test tests/database.test.ts",
@@ -21,7 +21,9 @@
     "test:password": "node --experimental-sqlite --import tsx/esm --test tests/password.test.ts",
     "test:auth": "node --experimental-sqlite --import tsx/esm --test tests/authFoundation.test.ts",
     "test:jwt": "node --experimental-sqlite --import tsx/esm --test tests/jwt.test.ts",
-    "test:login": "node --experimental-sqlite --import tsx/esm --test tests/authLogin.test.ts"
+    "test:login": "node --experimental-sqlite --import tsx/esm --test tests/authLogin.test.ts",
+    "test:rbac": "node --experimental-sqlite --import tsx/esm --test tests/rbac.test.ts",
+    "test:revoke": "node --experimental-sqlite --import tsx/esm --test tests/revoke.test.ts"
   },
 
   "dependencies": {

@@ -176,8 +176,12 @@ describe("jwtService — core functionality", () => {
     const token = signToken({ sub: 1, username: "alice", role: "ISSUER" });
     const [h, p, s] = token.split(".") as [string, string, string];
 
-    // Alter a single character in the signature
-    const corruptedSig = s.slice(0, -1) + (s.endsWith("a") ? "b" : "a");
+    // Alter the FIRST character of the signature.
+    // In base64url, the first character is always significant (never padding),
+    // so this reliably changes the decoded signature bytes.
+    const firstChar = s.charAt(0);
+    const replacementChar = firstChar === "a" ? "b" : "a";
+    const corruptedSig = replacementChar + s.slice(1);
     const tamperedToken = `${h}.${p}.${corruptedSig}`;
 
     assert.throws(() => verifyToken(tamperedToken), (err: Error & { code?: string }) => {
@@ -185,6 +189,7 @@ describe("jwtService — core functionality", () => {
       return true;
     });
   });
+
 
   it("rejects token signed with a different secret", () => {
     const otherSecret = "completely-different-signing-secret-1234567890!!";

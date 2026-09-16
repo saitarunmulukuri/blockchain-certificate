@@ -8,11 +8,15 @@ Node.js + Express + TypeScript backend API for the blockchain approach.
 ## Stage History
 
 | Stage | Status | Description |
-|-------|--------|-------------|
+|-------|--------|--------------|
 | Stage A | ✅ Complete | Express foundation, health endpoint, middleware, configuration |
 | Stage B | ✅ Complete | SQLite, SHA-256 hashing, file storage, blockchain service, tests |
 | Stage C | ✅ Complete | `POST /api/certificates` — multipart upload, SHA-256, blockchain registration, SQLite persistence |
 | Stage D | ✅ Complete | `POST /api/certificates/verify` — blockchain-authoritative verification; `GET /api/certificates`, `GET /api/certificates/:id` |
+| Phase 1 | ✅ Complete | Authentication foundation: `users` table, `verification_logs`, scrypt password hashing, admin bootstrap |
+| Phase 2 | ✅ Complete | JWT authentication: `POST /api/auth/login`, native HS256 JWT service (no external packages) |
+| Phase 3 | ✅ Complete | RBAC: JWT authentication middleware, role authorization, protected certificate routes |
+| Phase 4 | ✅ Complete | Certificate Revocation API: `POST /api/certificates/:id/revoke`, RBAC ownership enforcement (`ADMIN` any, `ISSUER` own certs), blockchain mutation |
 
 ---
 
@@ -34,18 +38,20 @@ contract on the local Hardhat blockchain. It is responsible for:
 
 ## Technology Stack
 
-| Concern               | Technology                                |
-|-----------------------|-------------------------------------------|
-| Runtime               | Node.js v24 (v22+ required)               |
-| Framework             | Express 4                                 |
-| Language              | TypeScript 5 (CommonJS target)            |
-| Database              | SQLite via `node:sqlite` (Node built-in)  |
-| Blockchain client     | ethers.js v6                              |
-| File uploads          | Multer 2.x (prepared, API in Stage C)     |
-| Hashing               | Node.js built-in `node:crypto` (SHA-256)  |
-| Environment config    | dotenv                                    |
-| Dev server            | tsx (watch mode)                          |
-| Tests                 | Node.js built-in `node:test` runner       |
+| Concern               | Technology                                           |
+|-----------------------|------------------------------------------------------|
+| Runtime               | Node.js v24 (v22+ required)                          |
+| Framework             | Express 4                                            |
+| Language              | TypeScript 5 (CommonJS target)                       |
+| Database              | SQLite via `node:sqlite` (Node built-in)             |
+| Blockchain client     | ethers.js v6                                         |
+| File uploads          | Multer 2.x                                           |
+| Hashing (certs)       | Node.js built-in `node:crypto` (SHA-256)             |
+| Password hashing      | Node.js built-in `node:crypto` (scrypt)              |
+| JWT signing/verify    | Node.js built-in `node:crypto` (HMAC-SHA256 / HS256) |
+| Environment config    | dotenv                                               |
+| Dev server            | tsx (watch mode)                                     |
+| Tests                 | Node.js built-in `node:test` runner                  |
 
 ### Why `node:sqlite` instead of `better-sqlite3`?
 
@@ -167,17 +173,123 @@ npm run test:blockchain   # Artifact loader + blockchain connectivity (5 tests)
 
 ## API Endpoints
 
-### Currently Implemented
+### Public Endpoints (no authentication required)
 
-| Method | Path                       | Description                                      |
-|--------|----------------------------|--------------------------------------------------|
-| GET    | `/api/health`              | Backend health check                             |
-| POST   | `/api/auth/login`          | Authenticate user and issue signed HS256 JWT     |
-| POST   | `/api/certificates`        | Upload, hash, and register a certificate         |
-| POST   | `/api/certificates/verify` | Verify certificate hash against blockchain state |
-| POST   | `/api/certificates/revoke` | Revoke a registered certificate                  |
-| GET    | `/api/certificates`        | List all certificates with pagination            |
-| GET    | `/api/certificates/:id`    | Get single certificate metadata & chain status   |
+| Method | Path              | Description                              |
+|--------|-------------------|------------------------------------------|
+| GET    | `/api/health`     | Backend health check                     |
+| POST   | `/api/auth/login` | Authenticate and receive a signed JWT    |
+
+### Protected Endpoints (Bearer JWT required)
+
+| Method | Path                       | Roles Permitted                             |
+|--------|----------------------------|---------------------------------------------|
+| POST   | `/api/certificates`        | `ADMIN`, `ISSUER`                           |
+| POST   | `/api/certificates/:id/revoke` | `ADMIN`, `ISSUER` (own certificates only)   |
+| POST   | `/api/certificates/verify` | `ADMIN`, `ISSUER`, `VERIFIER`               |
+| GET    | `/api/certificates`        | `ADMIN`, `ISSUER`, `VERIFIER`               |
+| GET    | `/api/certificates/:id`    | `ADMIN`, `ISSUER`, `VERIFIER`               |
+
+---
+
+## Phase 3 — Authentication & RBAC
+
+### Roles
+
+| Role | Permissions |
+|---|---|
+| `ADMIN` | Full system access: registration, verification, listing, user management |
+| `ISSUER` | Register new certificates; view and verify certificates |
+| `VERIFIER` | Read-only: verify and view certificates; cannot register |
+
+### Bearer JWT Authentication
+
+All protected endpoints require a signed HS256 JWT in the `Authorization` header:
+
+```
+Authorization: Bearer <token>
+```
+
+Obtain a token by calling `POST /api/auth/login` with valid username/password credentials.
+
+**Missing or invalid header → HTTP 401 Unauthorized.**
+
+### Authentication Failure Cases (all return HTTP 401)
+
+- Missing `Authorization` header
+- Unsupported scheme (e.g. `Basic`, `Token`)
+- `Bearer` keyword with no following token
+- Malformed token (not 3 dot-separated base64url segments)
+- Invalid or tampered signature (detected with `crypto.timingSafeEqual`)
+- Unsupported algorithm (only HS256 accepted; algorithm `none` rejected)
+- Expired token (`exp` claim past current time)
+
+### Authorization Failure (HTTP 403 Forbidden)
+
+A 403 is returned when the request is **authenticated** (valid JWT) but the user's role is not in the permitted list for that endpoint. Example: a `VERIFIER` attempting `POST /api/certificates`.
+
+**401 vs 403 distinction:**
+- `401` — Not authenticated: no credentials or invalid credentials.
+- `403` — Authenticated but unauthorized: role not permitted.
+
+### Middleware Order (Security-Critical)
+
+```
+Request
+  │
+  ├── authenticate        ← extracts and verifies Bearer JWT; attaches req.user
+  │
+  ├── requireRole(...)    ← checks req.user.role against permitted list
+  │
+  ├── handleUpload        ← Multer multipart parsing (runs only after auth passes)
+  │
+  └── controller          ← business logic
+```
+
+**Multer processes file data only AFTER authentication and authorization have passed.** Unauthorized requests with multipart payloads are rejected before any file bytes enter server memory.
+
+### Certificate Ownership Identity
+
+The `issuer_user_id` stored in `certificates.issuer_user_id` is derived **exclusively** from the authenticated JWT (`req.user.sub`). The client has no way to supply or override this value.
+
+| Context | Source of Identity |
+|---|---|
+| `POST /api/certificates` | `req.user.sub` from verified JWT → stored as `issuer_user_id` |
+| `POST /api/certificates/:id/revoke` | `req.user.sub` from verified JWT → compared against `certificates.issuer_user_id` for `ISSUER` role |
+| `POST /api/certificates/verify` | `req.user.sub` from verified JWT → stored as `requested_by_user_id` in `verification_logs` |
+
+---
+
+## Phase 4 — Certificate Revocation
+
+### Revocation Endpoint
+
+```
+POST /api/certificates/:id/revoke
+```
+
+- **Authentication:** Required (Bearer JWT)
+- **Roles Permitted:** `ADMIN`, `ISSUER`
+- **Path Parameter:** `id` — Certificate ID string
+- **Request Body:** None (no Multer; payload not parsed)
+
+### Authorization & Ownership Rules
+
+| Role | Revocation Privilege |
+|---|---|
+| `ADMIN` | May revoke **any** registered certificate across the system. |
+| `ISSUER` | May **only** revoke certificates where `certificates.issuer_user_id === req.user.sub`. Attempting to revoke another issuer's certificate returns **HTTP 403 Forbidden**. |
+| `VERIFIER` | Rejected at middleware level with **HTTP 403 Forbidden**. |
+
+### Defense-in-Depth
+
+1. **Route Middleware:** `authenticate` validates Bearer JWT → `requireRole("ADMIN", "ISSUER")` stops unauthorized roles (such as `VERIFIER`) with HTTP 403 before reaching the controller.
+2. **Service Layer:** `revokeCertificate()` checks `requestedByRole`:
+   - If `ISSUER`, verifies `certificate.issuer_user_id === requestedByUserId`. If not, throws HTTP 403.
+   - Ignores any client-supplied body values (identity is strictly sourced from `req.user.sub`).
+3. **Pre-flight State Check:** Checks local DB `is_revoked === 1` and returns **HTTP 409 Conflict** immediately, avoiding an unnecessary on-chain transaction.
+4. **Authoritative Blockchain Mutation:** Invokes smart contract `revokeCertificate(certificateId)`.
+5. **Cache Synchronization:** Updates SQLite `is_revoked = 1` and `revoked_at` timestamp. If SQLite update fails, blockchain state remains authoritative.
 
 ---
 
@@ -538,9 +650,11 @@ npm run test:blockchain     # 5 tests  — Artifact loader + connectivity
 npm run test:registration   # 17 tests — Registration workflow
 npm run test:verification   # 5 tests  — Verification workflow
 npm run test:password       # 18 tests — scrypt password hashing
-npm run test:authFoundation # 36 tests — Auth foundation (users, audit, env, admin)
+npm run test:auth           # 36 tests — Auth foundation (users, audit, env, admin)
 npm run test:jwt            # 21 tests — Native HS256 JWT service
 npm run test:login          # 14 tests — POST /api/auth/login endpoint
+npm run test:rbac           # 34 tests — Phase 3 JWT middleware & RBAC
+npm run test:revoke         # 26 tests — Phase 4 Revocation API & ownership enforcement
 ```
 
 ### Blockchain smart-contract tests (no backend involved)
@@ -559,10 +673,12 @@ npx hardhat test
 | test:registration | 17/17 |
 | test:verification | 5/5 |
 | test:password | 18/18 |
-| test:authFoundation | 36/36 |
+| test:auth | 36/36 |
 | test:jwt | 21/21 |
 | test:login | 14/14 |
-| **Total backend** | **136/136** |
+| test:rbac | 34/34 |
+| test:revoke | 26/26 |
+| **Total backend** | **196/196** |
 | hardhat test | 13/13 |
 
 ---

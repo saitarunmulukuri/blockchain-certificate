@@ -125,3 +125,34 @@ export interface CertificateSummary {
   registeredAt: string;
   createdAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// Revocation (Phase 4)
+// ---------------------------------------------------------------------------
+
+/** Input to the certificate revocation workflow */
+export interface RevokeCertificateInput {
+  /** The certificate ID to revoke (from req.params.id) */
+  certificateId: string;
+  /**
+   * Application user ID of the requester (from req.user.sub).
+   * MUST come from the verified JWT — never from client body/query.
+   * Used for ISSUER ownership enforcement.
+   */
+  requestedByUserId: number;
+  /**
+   * The role of the requesting user (from req.user.role).
+   * Used to determine if ownership check is required.
+   * ADMIN: skip ownership check.
+   * ISSUER: must own the certificate (issuer_user_id === requestedByUserId).
+   */
+  requestedByRole: "ADMIN" | "ISSUER";
+}
+
+/** Result returned by a successful revocation */
+export interface RevokeCertificateResult {
+  certificateId: string;
+  txHash: string;
+  blockNumber: number;
+  revokedAt: string; // ISO-8601
+}
