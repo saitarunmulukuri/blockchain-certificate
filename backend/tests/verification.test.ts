@@ -39,7 +39,7 @@ import {
   listCertificates,
 } from "../src/services/certificateService.js";
 import { hashBuffer } from "../src/services/hashing/hashingService.js";
-import { revokeOnChainForTesting } from "../src/services/blockchain/blockchainService.js";
+import { revokeOnChainForTesting } from "./helpers/testBlockchain.js";
 
 // ============================================================================
 // Group 1 — Unit tests: Validation & Hash Integrity
@@ -83,12 +83,25 @@ const HARDHAT_ACCOUNT_0_KEY =
   process.env["OWNER_PRIVATE_KEY"] ??
   "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 
-async function isHardhatRunning(): Promise<boolean> {
+async function isHardhatRunning(
+  rpcUrl = "http://127.0.0.1:8545",
+  timeoutMs = 1000
+): Promise<boolean> {
   try {
-    const { JsonRpcProvider } = await import("ethers");
-    const provider = new JsonRpcProvider("http://127.0.0.1:8545");
-    await provider.getBlockNumber();
-    return true;
+    const res = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        method: "eth_blockNumber",
+        params: [],
+        id: 1,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { result?: string };
+    return typeof data?.result === "string";
   } catch {
     return false;
   }

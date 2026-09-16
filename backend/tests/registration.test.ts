@@ -159,12 +159,25 @@ const DEPLOYMENT_FILE = path.resolve(
   "../../blockchain/deployments/localhost.json"
 );
 
-async function isHardhatRunning(): Promise<boolean> {
+async function isHardhatRunning(
+  rpcUrl = "http://127.0.0.1:8545",
+  timeoutMs = 1000
+): Promise<boolean> {
   try {
-    const { JsonRpcProvider } = await import("ethers");
-    const provider = new JsonRpcProvider("http://127.0.0.1:8545");
-    await provider.getBlockNumber();
-    return true;
+    const res = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        method: "eth_blockNumber",
+        params: [],
+        id: 1,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { result?: string };
+    return typeof data?.result === "string";
   } catch {
     return false;
   }

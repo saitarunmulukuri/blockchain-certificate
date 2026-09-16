@@ -32,6 +32,16 @@ import {
   CREATE_SHA256_INDEX,
   CREATE_ISSUER_INDEX,
   CREATE_REVOKED_INDEX,
+  CREATE_USERS_TABLE,
+  CREATE_USERS_ROLE_INDEX,
+  CREATE_USERS_ACTIVE_INDEX,
+  CREATE_VERIFICATION_LOGS_TABLE,
+  CREATE_VERIFICATION_LOGS_CERT_INDEX,
+  CREATE_VERIFICATION_LOGS_USER_INDEX,
+  CREATE_VERIFICATION_LOGS_OUTCOME_INDEX,
+  CHECK_ISSUER_USER_ID_COLUMN,
+  ALTER_CERTIFICATES_ADD_ISSUER_USER_ID,
+  CREATE_CERTIFICATES_ISSUER_USER_INDEX,
 } from "./schema.js";
 
 /** Singleton database connection */
@@ -55,12 +65,16 @@ export function getDb(): DatabaseSync {
  *
  * - Creates the database file directory if it does not exist.
  * - Opens the database (creates the file if absent).
- * - Runs the certificate table and index migrations (idempotent).
+ * - Runs all schema migrations in order (idempotent):
+ *     Phase 0 — certificates table + indexes (original schema)
+ *     Phase 1a — users table + indexes
+ *     Phase 1b — verification_logs table + indexes
+ *     Phase 1c — ALTER certificates ADD COLUMN issuer_user_id (if absent)
  * - Enables WAL mode for better concurrent read performance.
  * - Enables foreign key enforcement.
  *
- * This function is idempotent and safe to call multiple times
- * (CREATE TABLE IF NOT EXISTS, CREATE INDEX IF NOT EXISTS).
+ * All migrations use CREATE TABLE IF NOT EXISTS / CREATE INDEX IF NOT EXISTS
+ * where possible. The ALTER TABLE is guarded by a pragma check.
  *
  * @param dbPath - Optional override for the database file path (used in tests)
  */
@@ -76,11 +90,32 @@ export function initializeDatabase(dbPath?: string): DatabaseSync {
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA foreign_keys = ON");
 
-  // Run schema migrations (all idempotent)
+  // ── Phase 0: Certificate table (original schema) ──────────────────────────
   db.exec(CREATE_CERTIFICATES_TABLE);
   db.exec(CREATE_SHA256_INDEX);
   db.exec(CREATE_ISSUER_INDEX);
   db.exec(CREATE_REVOKED_INDEX);
+
+  // ── Phase 1a: Application users table ─────────────────────────────────────
+  db.exec(CREATE_USERS_TABLE);
+  db.exec(CREATE_USERS_ROLE_INDEX);
+  db.exec(CREATE_USERS_ACTIVE_INDEX);
+
+  // ── Phase 1b: Verification audit log table ────────────────────────────────
+  db.exec(CREATE_VERIFICATION_LOGS_TABLE);
+  db.exec(CREATE_VERIFICATION_LOGS_CERT_INDEX);
+  db.exec(CREATE_VERIFICATION_LOGS_USER_INDEX);
+  db.exec(CREATE_VERIFICATION_LOGS_OUTCOME_INDEX);
+
+  // ── Phase 1c: Add issuer_user_id FK to existing certificates table ─────────
+  // Cannot use IF NOT EXISTS with ALTER TABLE — check via pragma first.
+  const col = db
+    .prepare(CHECK_ISSUER_USER_ID_COLUMN)
+    .get() as { cnt: number } | undefined;
+  if (!col || col.cnt === 0) {
+    db.exec(ALTER_CERTIFICATES_ADD_ISSUER_USER_ID);
+    db.exec(CREATE_CERTIFICATES_ISSUER_USER_INDEX);
+  }
 
   _db = db;
   return db;

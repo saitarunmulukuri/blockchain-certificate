@@ -24,89 +24,32 @@ import {
   OnChainRegistrationResult,
   verifyOnChain,
 } from "./blockchain/blockchainService.js";
+import {
+  RegisterCertificateInput,
+  RegisterCertificateResult,
+  VerificationStatus,
+  VerifyCertificateInput,
+  VerifyCertificateResult,
+  CertificateDetailsResult,
+  CertificateSummary,
+  CertificateRecord,
+} from "../types/certificate.js";
+import type { VerificationLog, VerificationLogOutcome } from "../types/auth.js";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+// Re-export types so callers importing from certificateService.js remain compatible
+export type {
+  RegisterCertificateInput,
+  RegisterCertificateResult,
+  VerificationStatus,
+  VerifyCertificateInput,
+  VerifyCertificateResult,
+  CertificateDetailsResult,
+  CertificateSummary,
+  CertificateRecord,
+  VerificationLog,
+  VerificationLogOutcome,
+};
 
-/** Input to the registration workflow */
-export interface RegisterCertificateInput {
-  certificateId: string;
-  fileBuffer: Buffer;
-  originalFilename: string;
-  mimeType: string;
-}
-
-/** Successful registration result returned to the controller */
-export interface RegisterCertificateResult {
-  certificateId: string;
-  sha256Hex: string;
-  txHash: string;
-  blockNumber: number;
-  issuerAddress: string;
-  registeredAt: string; // ISO-8601
-  originalFilename: string;
-  storedFilename: string;
-  mimeType: string;
-  fileSizeBytes: number;
-}
-
-/** The four distinct verification states */
-export type VerificationStatus = "VALID" | "TAMPERED" | "REVOKED" | "NOT_FOUND";
-
-/** Input to the verification workflow */
-export interface VerifyCertificateInput {
-  certificateId: string;
-  fileBuffer: Buffer;
-}
-
-/** Verification result model */
-export interface VerifyCertificateResult {
-  certificateId: string;
-  status: VerificationStatus;
-  exists: boolean;
-  hashMatches: boolean;
-  revoked: boolean;
-  submittedHash: string;
-  issuerAddress?: string;
-  registeredAt?: string; // ISO-8601
-}
-
-/** Query inspection details model */
-export interface CertificateDetailsResult {
-  certificateId: string;
-  blockchain: {
-    exists: boolean;
-    revoked: boolean;
-    issuerAddress?: string;
-    registeredAt?: string;
-  };
-  local: {
-    originalFilename: string;
-    mimeType: string;
-    fileSizeBytes: number;
-    sha256Hex: string;
-    txHash: string;
-    blockNumber: number;
-    registeredAt: string;
-    createdAt: string;
-  } | null;
-}
-
-/** Summary for certificate listing */
-export interface CertificateSummary {
-  certificateId: string;
-  originalFilename: string;
-  mimeType: string;
-  fileSizeBytes: number;
-  sha256Hex: string;
-  issuerAddress: string;
-  txHash: string;
-  blockNumber: number;
-  isRevoked: boolean;
-  registeredAt: string;
-  createdAt: string;
-}
 
 // ---------------------------------------------------------------------------
 // Validation
@@ -186,6 +129,7 @@ function persistCertificate(params: {
   fileSizeBytes: number;
   sha256Hex: string;
   issuerAddress: string;
+  issuerUserId: number | null;
   txHash: string;
   blockNumber: number;
   registeredAt: string;
@@ -203,13 +147,14 @@ function persistCertificate(params: {
       file_size_bytes,
       sha256_hex,
       issuer_address,
+      issuer_user_id,
       tx_hash,
       block_number,
       is_revoked,
       registered_at,
       created_at,
       updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
   `).run(
     params.certificateId,
     params.originalFilename,
@@ -218,6 +163,7 @@ function persistCertificate(params: {
     params.fileSizeBytes,
     params.sha256Hex,
     params.issuerAddress,
+    params.issuerUserId,
     params.txHash,
     params.blockNumber,
     params.registeredAt,
@@ -252,6 +198,7 @@ export async function registerCertificate(
 ): Promise<RegisterCertificateResult> {
   // --- 1. Validate certificate ID ---
   const certificateId = validateCertificateId(input.certificateId);
+  const issuerUserId = input.issuerUserId ?? null;
 
   // --- 2. Check for duplicate in SQLite ---
   const existing = findExistingCertificate(certificateId);
@@ -306,6 +253,7 @@ export async function registerCertificate(
       fileSizeBytes: stored.sizeBytes,
       sha256Hex,
       issuerAddress: onChain.issuerAddress,
+      issuerUserId,
       txHash: onChain.txHash,
       blockNumber: onChain.blockNumber,
       registeredAt: registeredAtIso,
@@ -320,6 +268,7 @@ export async function registerCertificate(
         txHash: onChain.txHash,
         blockNumber: onChain.blockNumber,
         issuerAddress: onChain.issuerAddress,
+        issuerUserId,
         sha256Hex,
         storedFilename: stored.storedFilename,
         error: String(dbErr),
@@ -341,6 +290,7 @@ export async function registerCertificate(
     txHash: onChain.txHash,
     blockNumber: onChain.blockNumber,
     issuerAddress: onChain.issuerAddress,
+    issuerUserId,
     registeredAt: registeredAtIso,
     originalFilename: stored.originalFilename,
     storedFilename: stored.storedFilename,
@@ -348,6 +298,7 @@ export async function registerCertificate(
     fileSizeBytes: stored.sizeBytes,
   };
 }
+
 
 // ---------------------------------------------------------------------------
 // Verification workflow (Stage D)
@@ -381,7 +332,20 @@ export async function verifyCertificateDocument(
   const { hex: submittedHash } = hashBuffer(input.fileBuffer);
 
   // 3. Query read-only smart contract
-  const onChain = await verifyOnChain(certificateId, submittedHash);
+  let onChain;
+  try {
+    onChain = await verifyOnChain(certificateId, submittedHash);
+  } catch (rpcErr) {
+    // Record audit failure log when verification encounters unexpected RPC error
+    recordVerificationLog({
+      certificateId,
+      outcome: "ERROR",
+      submittedHash,
+      requestedByUserId: input.requestedByUserId ?? null,
+      requestIp: input.requestIp ?? null,
+    });
+    throw rpcErr;
+  }
 
   // 4. Interpret state into explicit verification status
   let status: VerificationStatus;
@@ -394,6 +358,15 @@ export async function verifyCertificateDocument(
   } else {
     status = "VALID";
   }
+
+  // 5. Record verification audit log
+  recordVerificationLog({
+    certificateId,
+    outcome: status,
+    submittedHash,
+    requestedByUserId: input.requestedByUserId ?? null,
+    requestIp: input.requestIp ?? null,
+  });
 
   const result: VerifyCertificateResult = {
     certificateId,
@@ -410,6 +383,91 @@ export async function verifyCertificateDocument(
   }
 
   return result;
+}
+
+// ---------------------------------------------------------------------------
+// Verification Audit Log operations
+// ---------------------------------------------------------------------------
+
+/**
+ * Record a verification event into the verification_logs audit table.
+ * Audit logging errors are logged as warnings and do not fail the verification response.
+ */
+export function recordVerificationLog(params: {
+  certificateId: string;
+  outcome: VerificationLogOutcome;
+  submittedHash?: string;
+  requestedByUserId?: number | null;
+  requestIp?: string | null;
+}): void {
+  try {
+    const db = getDb();
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO verification_logs (
+        certificate_id,
+        outcome,
+        submitted_hash,
+        requested_by_user_id,
+        request_ip,
+        created_at
+      ) VALUES (?, ?, ?, ?, ?, ?)
+    `).run(
+      params.certificateId,
+      params.outcome,
+      params.submittedHash ?? "",
+      params.requestedByUserId ?? null,
+      params.requestIp ?? null,
+      now
+    );
+  } catch (logErr) {
+    console.warn(
+      "[certificateService] Failed to write verification audit log:",
+      logErr
+    );
+  }
+}
+
+/**
+ * Retrieve verification audit logs from local database.
+ *
+ * @param certificateId - Optional filter by certificate ID
+ * @returns Array of VerificationLog records ordered newest first
+ */
+export function getVerificationLogs(certificateId?: string): VerificationLog[] {
+  const db = getDb();
+  let rows: Record<string, unknown>[];
+  if (certificateId) {
+    rows = db
+      .prepare(
+        `SELECT id, certificate_id, outcome, submitted_hash, requested_by_user_id, request_ip, created_at
+         FROM verification_logs
+         WHERE certificate_id = ?
+         ORDER BY id DESC`
+      )
+      .all(certificateId) as Record<string, unknown>[];
+  } else {
+    rows = db
+      .prepare(
+        `SELECT id, certificate_id, outcome, submitted_hash, requested_by_user_id, request_ip, created_at
+         FROM verification_logs
+         ORDER BY id DESC`
+      )
+      .all() as Record<string, unknown>[];
+  }
+
+  return rows.map((r) => ({
+    id: Number(r["id"]),
+    certificateId: String(r["certificate_id"]),
+    outcome: String(r["outcome"]) as VerificationLogOutcome,
+    submittedHash: String(r["submitted_hash"]),
+    requestedByUserId:
+      r["requested_by_user_id"] != null
+        ? Number(r["requested_by_user_id"])
+        : null,
+    requestIp: r["request_ip"] != null ? String(r["request_ip"]) : null,
+    createdAt: String(r["created_at"]),
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -433,7 +491,7 @@ export async function getCertificateDetails(
   const row = db
     .prepare(
       `SELECT certificate_id, original_filename, mime_type, file_size_bytes,
-              sha256_hex, issuer_address, tx_hash, block_number, is_revoked,
+              sha256_hex, issuer_address, issuer_user_id, tx_hash, block_number, is_revoked,
               registered_at, created_at
        FROM certificates
        WHERE certificate_id = ?`
@@ -474,6 +532,10 @@ export async function getCertificateDetails(
           sha256Hex: String(row["sha256_hex"]),
           txHash: String(row["tx_hash"]),
           blockNumber: Number(row["block_number"]),
+          issuerUserId:
+            row["issuer_user_id"] != null
+              ? Number(row["issuer_user_id"])
+              : null,
           registeredAt: String(row["registered_at"]),
           createdAt: String(row["created_at"]),
         }
@@ -498,7 +560,7 @@ export function listCertificates(
   const rows = db
     .prepare(
       `SELECT certificate_id, original_filename, mime_type, file_size_bytes,
-              sha256_hex, issuer_address, tx_hash, block_number, is_revoked,
+              sha256_hex, issuer_address, issuer_user_id, tx_hash, block_number, is_revoked,
               registered_at, created_at
        FROM certificates
        ORDER BY id DESC
@@ -513,6 +575,8 @@ export function listCertificates(
     fileSizeBytes: Number(r["file_size_bytes"]),
     sha256Hex: String(r["sha256_hex"]),
     issuerAddress: String(r["issuer_address"]),
+    issuerUserId:
+      r["issuer_user_id"] != null ? Number(r["issuer_user_id"]) : null,
     txHash: String(r["tx_hash"]),
     blockNumber: Number(r["block_number"]),
     isRevoked: Boolean(r["is_revoked"]),
@@ -522,4 +586,5 @@ export function listCertificates(
 
   return { certificates, total };
 }
+
 

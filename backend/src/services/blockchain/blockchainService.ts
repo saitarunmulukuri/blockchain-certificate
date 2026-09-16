@@ -29,7 +29,7 @@
  */
 
 import { JsonRpcProvider, Contract, Wallet, TransactionReceipt, Log } from "ethers";
-import { BLOCKCHAIN_RPC_URL, OWNER_PRIVATE_KEY } from "../../config/env.js";
+import { BLOCKCHAIN_RPC_URL, getOwnerPrivateKey } from "../../config/env.js";
 import { loadContractArtifact, ContractArtifact } from "./artifactLoader.js";
 
 // ---------------------------------------------------------------------------
@@ -122,7 +122,9 @@ export function getOwnerContract(): Contract {
     );
   }
 
-  if (!OWNER_PRIVATE_KEY) {
+  const ownerPrivateKey = getOwnerPrivateKey();
+
+  if (!ownerPrivateKey) {
     throw new Error(
       "[blockchain] OWNER_PRIVATE_KEY environment variable is not set.\n" +
         "  For local development, set it to Hardhat Account #0 private key.\n" +
@@ -133,7 +135,7 @@ export function getOwnerContract(): Contract {
   // Create a fresh provider for the signer to avoid stale nonce caching
   // on the shared read-only _provider instance.
   const signerProvider = new JsonRpcProvider(BLOCKCHAIN_RPC_URL);
-  const signer = new Wallet(OWNER_PRIVATE_KEY, signerProvider);
+  const signer = new Wallet(ownerPrivateKey, signerProvider);
   return new Contract(_artifact.address, _artifact.abi, signer);
 }
 
@@ -349,38 +351,6 @@ export async function verifyOnChain(
   } catch (err: unknown) {
     const message = extractRevertReason(err) ?? String(err);
     throw new Error(`[blockchain] verifyCertificate failed: ${message}`);
-  }
-}
-
-/**
- * Revoke a certificate on-chain.
- *
- * NOTE: For test suite setup and controlled administrative use only.
- * The public write API for revocation is scheduled for a future stage.
- *
- * @param certificateId - Unique identifier of the certificate to revoke
- * @returns Transaction hash
- */
-export async function revokeOnChainForTesting(
-  certificateId: string
-): Promise<string> {
-  const contract = getOwnerContract();
-
-  try {
-    const signer = contract.runner as import("ethers").Signer;
-    const signerAddress = await signer.getAddress();
-    const signerProvider = signer.provider!;
-    const nonce = await signerProvider.getTransactionCount(signerAddress, "latest");
-
-    const tx = await contract.revokeCertificate(certificateId, { nonce });
-    const receipt = await tx.wait(1);
-    if (!receipt) {
-      throw new Error("Transaction dropped by node.");
-    }
-    return receipt.hash;
-  } catch (err: unknown) {
-    const message = extractRevertReason(err) ?? String(err);
-    throw new Error(`[blockchain] revokeCertificate failed: ${message}`);
   }
 }
 

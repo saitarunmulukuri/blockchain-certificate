@@ -55,7 +55,12 @@ export function createApp(): Application {
   // 2. API Routes
   // ------------------------------------------------------------------
 
-  app.use("/api", apiRouter);
+  let router: any = apiRouter;
+  while (router && typeof router === "object" && "default" in router && typeof router.default !== "undefined") {
+    router = router.default;
+  }
+  app.use("/api", router);
+
 
   // ------------------------------------------------------------------
   // 3. 404 handler — must come after all routes

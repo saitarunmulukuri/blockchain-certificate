@@ -13,13 +13,27 @@
 import { Router } from "express";
 import healthRouter from "./health.js";
 import certificatesRouter from "./certificates.js";
+import authRouter from "./auth.js";
 
 const apiRouter = Router();
 
+function unwrapRouter(r: unknown): Router {
+  let current: any = r;
+  while (current && typeof current === "object" && "default" in current && typeof current.default !== "undefined") {
+    current = current.default;
+  }
+  return current as Router;
+}
+
 /** GET /api/health */
-apiRouter.use("/health", healthRouter);
+apiRouter.use("/health", unwrapRouter(healthRouter));
 
 /** POST /api/certificates */
-apiRouter.use("/certificates", certificatesRouter);
+apiRouter.use("/certificates", unwrapRouter(certificatesRouter));
+
+/** POST /api/auth/login */
+apiRouter.use("/auth", unwrapRouter(authRouter));
 
 export default apiRouter;
+
+

@@ -12,7 +12,6 @@
     "@types/node": "^22.20.2",
     "chai": "^6.2.2",
     "ethers": "^6.17.0",
-    "forge-std": "github:foundry-rs/forge-std#v1.16.2",
     "hardhat": "^3.16.0",
     "mocha": "^11.8.0",
     "typescript": "~6.0.3"

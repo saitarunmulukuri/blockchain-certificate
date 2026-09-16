@@ -11,14 +11,19 @@
     "build": "npx tsc --project tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "npx tsc --noEmit",
-    "test": "npm run test:hashing && npm run test:storage && npm run test:database && npm run test:blockchain && npm run test:registration && npm run test:verification",
+    "test": "npm run test:hashing && npm run test:storage && npm run test:database && npm run test:blockchain && npm run test:registration && npm run test:verification && npm run test:password && npm run test:auth && npm run test:jwt && npm run test:login",
     "test:hashing": "node --experimental-sqlite --import tsx/esm --test tests/hashing.test.ts",
     "test:storage": "node --experimental-sqlite --import tsx/esm --test tests/storage.test.ts",
     "test:database": "node --experimental-sqlite --import tsx/esm --test tests/database.test.ts",
     "test:blockchain": "node --experimental-sqlite --import tsx/esm --test tests/blockchain.test.ts",
-    "test:registration": "node --experimental-sqlite --env-file .env --import tsx/esm --test tests/registration.test.ts",
-    "test:verification": "node --experimental-sqlite --env-file .env --import tsx/esm --test tests/verification.test.ts"
+    "test:registration": "node --experimental-sqlite --import tsx/esm --test tests/registration.test.ts",
+    "test:verification": "node --experimental-sqlite --import tsx/esm --test tests/verification.test.ts",
+    "test:password": "node --experimental-sqlite --import tsx/esm --test tests/password.test.ts",
+    "test:auth": "node --experimental-sqlite --import tsx/esm --test tests/authFoundation.test.ts",
+    "test:jwt": "node --experimental-sqlite --import tsx/esm --test tests/jwt.test.ts",
+    "test:login": "node --experimental-sqlite --import tsx/esm --test tests/authLogin.test.ts"
   },
+
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",

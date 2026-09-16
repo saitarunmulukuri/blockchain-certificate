@@ -61,5 +61,58 @@ export const DATABASE_FILE: string = path.resolve(
  *
  * Set this in your local .env file (NOT .env.example).
  */
+export function getOwnerPrivateKey(): string {
+  return process.env["OWNER_PRIVATE_KEY"] ?? "";
+}
+
 export const OWNER_PRIVATE_KEY: string =
   process.env["OWNER_PRIVATE_KEY"] ?? "";
+
+// --- Authentication (Phase 1) -----------------------------------------
+
+/**
+ * JWT secret used to sign and verify authentication tokens.
+ *
+ * In production, must be a cryptographically random string (min 32 bytes).
+ * For security, never commit or hardcode real secrets.
+ */
+export function getJwtSecret(): string {
+  return process.env["JWT_SECRET"] ?? "";
+}
+
+export const JWT_SECRET: string = process.env["JWT_SECRET"] ?? "";
+
+/**
+ * JWT token expiration window (e.g. '24h', '7d').
+ */
+export const JWT_EXPIRES_IN: string = process.env["JWT_EXPIRES_IN"] ?? "24h";
+
+/**
+ * Initial bootstrap credentials for the system ADMIN account.
+ * Dynamic getters ensure test suites and runtime overrides are always respected.
+ */
+export function getInitialAdminUsername(): string {
+  return (
+    process.env["INITIAL_ADMIN_USERNAME"] ??
+    process.env["ADMIN_USERNAME"] ??
+    "admin"
+  ).trim() || "admin";
+}
+
+export function getInitialAdminEmail(): string | null {
+  const email =
+    process.env["INITIAL_ADMIN_EMAIL"] ?? process.env["ADMIN_EMAIL"];
+  return email ? email.trim() : null;
+}
+
+export function getInitialAdminPassword(): string {
+  return (
+    process.env["INITIAL_ADMIN_PASSWORD"] ??
+    process.env["ADMIN_PASSWORD"] ??
+    ""
+  );
+}
+
+export const INITIAL_ADMIN_USERNAME: string = getInitialAdminUsername();
+export const INITIAL_ADMIN_EMAIL: string | null = getInitialAdminEmail();
+export const INITIAL_ADMIN_PASSWORD: string = getInitialAdminPassword();

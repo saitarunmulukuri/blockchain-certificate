@@ -75,6 +75,7 @@ export async function postCertificate(
         txHash: result.txHash,
         blockNumber: result.blockNumber,
         issuerAddress: result.issuerAddress,
+        issuerUserId: result.issuerUserId,
         registeredAt: result.registeredAt,
         file: {
           originalFilename: result.originalFilename,
@@ -127,7 +128,9 @@ export async function verifyCertificate(
     const result = await verifyCertificateDocument({
       certificateId: certificateId ?? "",
       fileBuffer: req.file.buffer,
+      requestIp: req.ip ?? req.socket.remoteAddress ?? null,
     });
+
 
     res.status(200).json({
       success: true,

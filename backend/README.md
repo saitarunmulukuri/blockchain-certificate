@@ -105,6 +105,11 @@ Default values work for local development without modification:
 | `BLOCKCHAIN_DEPLOYMENT_FILE` | `../blockchain/deployments/localhost.json`         | Deployment artifact path             |
 | `UPLOAD_DIRECTORY`           | `./uploads/certificates`                          | Certificate file storage directory   |
 | `DATABASE_FILE`              | `./data/certificates.db`                          | SQLite database file path            |
+| `JWT_SECRET`                 | *(Required)*                                       | Secret key for signing HS256 JWTs    |
+| `JWT_EXPIRES_IN`             | `8h`                                               | JWT validity window (e.g. 15m, 8h)   |
+| `INITIAL_ADMIN_USERNAME`     | `admin`                                            | Bootstrap admin username             |
+| `INITIAL_ADMIN_PASSWORD`     | *(Required)*                                       | Bootstrap admin password             |
+| `INITIAL_ADMIN_EMAIL`        | `admin@example.com`                                | Bootstrap admin email                |
 
 ---
 
@@ -164,20 +169,15 @@ npm run test:blockchain   # Artifact loader + blockchain connectivity (5 tests)
 
 ### Currently Implemented
 
-| Method | Path         | Description          |
-|--------|--------------|----------------------|
-| GET    | /api/health  | Backend health check |
-
-### Planned (Stage C)
-
-| Method | Path                           | Description                          |
-|--------|--------------------------------|--------------------------------------|
-| POST   | /api/certificates/issue        | Upload and register a certificate    |
-| POST   | /api/certificates/verify       | Verify a certificate against chain   |
-| POST   | /api/certificates/revoke       | Revoke a registered certificate      |
-| GET    | /api/certificates              | List all registered certificates     |
-| GET    | /api/certificates/:id          | Get a single certificate record      |
-| GET    | /api/certificates/:id/download | Download the original file           |
+| Method | Path                       | Description                                      |
+|--------|----------------------------|--------------------------------------------------|
+| GET    | `/api/health`              | Backend health check                             |
+| POST   | `/api/auth/login`          | Authenticate user and issue signed HS256 JWT     |
+| POST   | `/api/certificates`        | Upload, hash, and register a certificate         |
+| POST   | `/api/certificates/verify` | Verify certificate hash against blockchain state |
+| POST   | `/api/certificates/revoke` | Revoke a registered certificate                  |
+| GET    | `/api/certificates`        | List all certificates with pagination            |
+| GET    | `/api/certificates/:id`    | Get single certificate metadata & chain status   |
 
 ---
 
@@ -336,6 +336,83 @@ Backend (Node.js + Express + TypeScript)
 
 ## API Endpoints
 
+### User Authentication & Login — `POST /api/auth/login`
+
+Authenticates a user via username/password and issues a cryptographically signed HS256 JWT.
+
+**Request:** `Content-Type: application/json`
+
+```json
+{
+  "username": "admin",
+  "password": "change-me-immediately"
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `username` | string | Yes | Non-empty username |
+| `password` | string | Yes | Non-empty plaintext password |
+
+**Success Response (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "user": {
+      "id": 1,
+      "username": "admin",
+      "email": "admin@example.com",
+      "role": "ADMIN",
+      "isActive": true
+    }
+  }
+}
+```
+
+**Failure Response (401 Unauthorized):**
+```json
+{
+  "success": false,
+  "error": "Invalid username or password."
+}
+```
+
+#### JWT Authentication Flow
+
+```
+Client                             Backend (Node.js native)
+  │                                           │
+  ├─── POST /api/auth/login ─────────────────►│
+  │    { username, password }                 │ 1. Validate fields
+  │                                           │ 2. Fetch user from SQLite
+  │                                           │ 3. Check is_active == 1
+  │                                           │ 4. Verify password with scrypt
+  │                                           │ 5. Sign payload using native HMAC-SHA256
+  │◄── 200 OK { token, user } ────────────────┤
+```
+
+#### JWT Structure & Claims
+
+Issued tokens conform to the standard compact JWT format (`header.payload.signature` in `base64url`):
+- **Header**: `{"alg": "HS256", "typ": "JWT"}`
+- **Payload**:
+  - `sub`: User ID (numeric SQLite primary key)
+  - `username`: User account name
+  - `role`: One of `"ADMIN"`, `"ISSUER"`, or `"VERIFIER"`
+  - `iat`: Timestamp in seconds when issued
+  - `exp`: Timestamp in seconds when token expires (based on `JWT_EXPIRES_IN`, default 8h)
+
+#### Security Notes
+
+- **Zero External JWT Dependencies**: Built entirely with Node.js native `node:crypto` (`createHmac`, `timingSafeEqual`, `scrypt`).
+- **Timing Attack Mitigation**: Constant-time signature comparison using `crypto.timingSafeEqual`.
+- **Enumeration Defense**: Missing user, password mismatch, or inactive account status all return the identical generic error `Invalid username or password.` with HTTP 401.
+- **Data Protection**: Neither password hashes, salts, private keys, nor JWT secrets are ever leaked in responses or logs.
+
+---
+
 ### Certificate Registration — `POST /api/certificates`
 
 Registers a new certificate on-chain.
@@ -458,14 +535,13 @@ npm run test:hashing        # 7 tests  — SHA-256 hashing
 npm run test:storage        # 7 tests  — File storage
 npm run test:database       # 6 tests  — SQLite layer
 npm run test:blockchain     # 5 tests  — Artifact loader + connectivity
-npm run test:registration   # 24 tests — Registration workflow (requires Hardhat + .env)
-npm run test:verification   # 14 tests — Verification workflow (requires Hardhat + .env)
+npm run test:registration   # 17 tests — Registration workflow
+npm run test:verification   # 5 tests  — Verification workflow
+npm run test:password       # 18 tests — scrypt password hashing
+npm run test:authFoundation # 36 tests — Auth foundation (users, audit, env, admin)
+npm run test:jwt            # 21 tests — Native HS256 JWT service
+npm run test:login          # 14 tests — POST /api/auth/login endpoint
 ```
-
-> Integration tests (`test:registration`, `test:verification`) require:
-> - Hardhat node running at `http://127.0.0.1:8545`
-> - Contract deployed via `npx hardhat run scripts/deploy.ts --network localhost`
-> - `.env` file with `OWNER_PRIVATE_KEY` set to Hardhat Account #0 key
 
 ### Blockchain smart-contract tests (no backend involved)
 ```bash
@@ -480,9 +556,13 @@ npx hardhat test
 | test:storage | 7/7 |
 | test:database | 6/6 |
 | test:blockchain | 5/5 |
-| test:registration | 24/24 |
-| test:verification | 14/14 |
-| **Total backend** | **63/63** |
+| test:registration | 17/17 |
+| test:verification | 5/5 |
+| test:password | 18/18 |
+| test:authFoundation | 36/36 |
+| test:jwt | 21/21 |
+| test:login | 14/14 |
+| **Total backend** | **136/136** |
 | hardhat test | 13/13 |
 
 ---
