@@ -1,0 +1,2 @@
+# This directory holds uploaded certificate files at runtime.
+# The directory itself is tracked by git; its contents are gitignored.

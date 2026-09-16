@@ -1,0 +1,2 @@
+# This directory holds the SQLite database file at runtime.
+# The directory itself is tracked by git; database files within it are gitignored.

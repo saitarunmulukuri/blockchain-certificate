@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+
+# Local database
+*.db
+*.db-shm
+*.db-wal
+
+# Uploaded/generated runtime files
+backend/uploads/certificates/*
+!backend/uploads/certificates/.gitkeep
+backend/data/*
+!backend/data/.gitkeep
+
+# Hardhat generated deployments
+blockchain/deployments/
+
+# Logs
+*.log
+npm-debug.log*
+backend/uploads/*.pdf
+backend/uploads/*.txt
