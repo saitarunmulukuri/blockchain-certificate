@@ -28,3 +28,39 @@ blockchain/deployments/
 npm-debug.log*
 backend/uploads/*.pdf
 backend/uploads/*.txt
+
+# Scratch & temporary workspace directories
+scratch/
+.freebuff/
+# SQLite databases
+*.db
+*.sqlite
+*.sqlite3
+*.db-shm
+*.db-wal
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Build and test output
+coverage/
+# SQLite
+*.sqlite
+*.sqlite3
+
+# Private credentials
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Test/build output
+coverage/

@@ -12,6 +12,12 @@
 
 import path from "path";
 
+/** Current runtime environment (e.g. 'development', 'test', 'production'). */
+export const NODE_ENV: string = process.env["NODE_ENV"] ?? "development";
+
+/** True if running in production mode. */
+export const IS_PRODUCTION: boolean = NODE_ENV === "production";
+
 /** Port the Express server listens on. */
 export const PORT: number = parseInt(process.env["PORT"] ?? "3001", 10);
 

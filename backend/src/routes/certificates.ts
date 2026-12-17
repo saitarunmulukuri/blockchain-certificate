@@ -27,10 +27,13 @@ import { authenticate } from "../middleware/authenticate.js";
 import { requireRole } from "../middleware/requireRole.js";
 import {
   postCertificate,
+  postDatabaseCertificate,
   verifyCertificate,
+  verifyDatabaseCertificateHandler,
   getCertificate,
   listCertificatesHandler,
   revokeCertificateHandler,
+  revokeDatabaseCertificateHandler,
 } from "../controllers/certificateController.js";
 
 const router = Router();
@@ -86,12 +89,45 @@ function handleUpload(req: Request, res: Response, next: NextFunction): void {
 }
 
 /**
+ * Approach 2: Conventional Database Routes
+ *
+ * POST /api/certificates/database/verify
+ * POST /api/certificates/database
+ * POST /api/certificates/database/:id/revoke
+ *
+ * NOTE: Declared before GET /:id so Express does not capture 'database' as an :id parameter.
+ */
+router.post(
+  "/database/verify",
+  authenticate,
+  requireRole("ADMIN", "ISSUER", "VERIFIER"),
+  handleUpload,
+  verifyDatabaseCertificateHandler
+);
+
+router.post(
+  "/database",
+  authenticate,
+  requireRole("ADMIN", "ISSUER"),
+  handleUpload,
+  postDatabaseCertificate
+);
+
+router.post(
+  "/database/:id/revoke",
+  authenticate,
+  requireRole("ADMIN", "ISSUER"),
+  revokeDatabaseCertificateHandler
+);
+
+/**
  * POST /api/certificates/verify
  *
- * Verify a certificate against the blockchain.
+ * Verify a certificate (defaults to blockchain; or conventional database if verificationMethod='DATABASE').
  * Accepts multipart/form-data with:
  *   - certificateId  (text)
  *   - certificate    (file: PDF, PNG, JPEG, or WebP; max 10 MB)
+ *   - verificationMethod (optional: 'BLOCKCHAIN' | 'DATABASE')
  *
  * Authentication: Required (ADMIN, ISSUER, VERIFIER)
  * SECURITY: authenticate and requireRole run BEFORE Multer.
@@ -107,10 +143,11 @@ router.post(
 /**
  * POST /api/certificates
  *
- * Register a new certificate.
+ * Register a new certificate (defaults to blockchain; or conventional database if verificationMethod='DATABASE').
  * Accepts multipart/form-data with:
  *   - certificateId  (text)
  *   - certificate    (file: PDF, PNG, JPEG, or WebP; max 10 MB)
+ *   - verificationMethod (optional: 'BLOCKCHAIN' | 'DATABASE')
  *
  * Authentication: Required (ADMIN, ISSUER only)
  * SECURITY: authenticate and requireRole run BEFORE Multer.
@@ -127,6 +164,7 @@ router.post(
  * GET /api/certificates
  *
  * List registered certificates from local database.
+ * Supports filtering by ?method=DATABASE or ?method=BLOCKCHAIN.
  *
  * Authentication: Required (ADMIN, ISSUER, VERIFIER)
  */

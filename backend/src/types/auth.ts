@@ -70,6 +70,9 @@ export interface User {
 
   /** ISO-8601 timestamp of the last profile update. */
   updatedAt: string;
+
+  /** Total number of certificates registered by this user (optional). */
+  certificateCount?: number;
 }
 
 /**
@@ -149,4 +152,42 @@ export interface VerificationLog {
   requestedByUserId: number | null;
   requestIp: string | null;
   createdAt: string; // ISO-8601
+  recipientName?: string | null;
+  issuerUsername?: string | null;
+  verificationMethod?: "BLOCKCHAIN" | "DATABASE";
 }
+
+// ---------------------------------------------------------------------------
+// Activity and Admin Management models
+// ---------------------------------------------------------------------------
+
+export type ActivityType = "REGISTRATION" | "REVOCATION" | "VERIFICATION";
+
+export interface ActivityItem {
+  id: string;
+  type: ActivityType;
+  timestamp: string; // ISO-8601
+  certificateId: string;
+  description: string;
+  outcome?: VerificationLogOutcome;
+  user?: {
+    id: number;
+    username: string;
+    role?: UserRole;
+  } | null;
+  txHash?: string;
+  blockNumber?: number;
+}
+
+export interface AdminCreateUserInput {
+  username: string;
+  email?: string | null;
+  password: string;
+  role: "ISSUER" | "VERIFIER";
+}
+
+export interface UpdateUserStatusInput {
+  userId: number;
+  isActive: boolean;
+}
+

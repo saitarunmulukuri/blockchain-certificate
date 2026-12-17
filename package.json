@@ -1,0 +1,19 @@
+{
+  "name": "blockchain-certificate-verification-root",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CertVerify — Blockchain vs Conventional Database Certificate Verification",
+  "scripts": {
+    "test": "npm run test --prefix backend",
+    "test:e2e": "npm run test:e2e --prefix backend",
+    "typecheck": "npm run typecheck --prefix backend && npm run typecheck --prefix frontend",
+    "typecheck:backend": "npm run typecheck --prefix backend",
+    "typecheck:frontend": "npm run typecheck --prefix frontend",
+    "build": "npm run build --prefix backend && npm run build --prefix frontend",
+    "build:backend": "npm run build --prefix backend",
+    "build:frontend": "npm run build --prefix frontend",
+    "benchmark": "node benchmark/run-benchmark.mjs",
+    "benchmark:quick": "node benchmark/run-benchmark.mjs --quick",
+    "benchmark:scale": "node benchmark/run-benchmark.mjs --scalability"
+  }
+}

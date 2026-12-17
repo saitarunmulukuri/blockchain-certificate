@@ -29,6 +29,7 @@ import {
   getInitialAdminUsername,
   getInitialAdminEmail,
   getInitialAdminPassword,
+  IS_PRODUCTION,
 } from "../../config/env.js";
 import type {
   User,
@@ -54,6 +55,10 @@ function rowToUser(row: Record<string, unknown>): User {
     isActive: Boolean(row["is_active"]),
     createdAt: String(row["created_at"]),
     updatedAt: String(row["updated_at"]),
+    certificateCount:
+      row["certificate_count"] != null
+        ? Number(row["certificate_count"])
+        : 0,
   };
 }
 
@@ -94,6 +99,12 @@ export async function createUser(input: CreateUserInput): Promise<User> {
     `).run(username.trim(), email?.trim() ?? null, passwordHash, role, now, now);
   } catch (err: unknown) {
     const msg = String((err as Error).message ?? "");
+    if (/UNIQUE constraint failed: users\.email/i.test(msg) || (/UNIQUE constraint failed/i.test(msg) && msg.includes("email"))) {
+      throw Object.assign(
+        new Error(`Email '${email}' is already registered.`),
+        { status: 409 }
+      );
+    }
     if (/UNIQUE constraint failed/i.test(msg)) {
       throw Object.assign(
         new Error(`Username '${username}' is already taken.`),
@@ -154,10 +165,89 @@ export function findUserById(id: number): User | null {
 export function listUsers(): User[] {
   const db = getDb();
   const rows = db
-    .prepare("SELECT * FROM users ORDER BY id ASC")
+    .prepare(`
+      SELECT 
+        u.id,
+        u.username,
+        u.email,
+        u.role,
+        u.is_active,
+        u.created_at,
+        u.updated_at,
+        COUNT(c.id) as certificate_count
+      FROM users u
+      LEFT JOIN certificates c ON c.issuer_user_id = u.id
+      GROUP BY u.id
+      ORDER BY u.id ASC
+    `)
     .all() as Record<string, unknown>[];
   return rows.map(rowToUser);
 }
+
+/**
+ * Update active/inactive status of an application user.
+ *
+ * Guards:
+ *  - Target user must exist (404).
+ *  - An admin cannot deactivate their own account (400).
+ *  - Cannot deactivate the last remaining active ADMIN (400).
+ *
+ * @param id - Target user's database ID
+ * @param isActive - Target status (true = active, false = inactive)
+ * @param requestingAdminId - ID of the admin performing the change
+ * @returns Updated stripped User record
+ */
+export async function updateUserStatus(
+  id: number,
+  isActive: boolean,
+  requestingAdminId: number
+): Promise<User> {
+  const db = getDb();
+
+  const targetUser = findUserById(id);
+  if (!targetUser) {
+    throw Object.assign(new Error(`User with ID ${id} not found.`), {
+      status: 404,
+    });
+  }
+
+  // Prevent self-deactivation
+  if (id === requestingAdminId && !isActive) {
+    throw Object.assign(
+      new Error("Administrators cannot deactivate their own account."),
+      { status: 400 }
+    );
+  }
+
+  // Prevent deactivating the last active ADMIN
+  if (targetUser.role === "ADMIN" && !isActive) {
+    const adminCountRow = db
+      .prepare(
+        "SELECT COUNT(*) as count FROM users WHERE role = 'ADMIN' AND is_active = 1"
+      )
+      .get() as { count: number } | undefined;
+    const activeAdminCount = adminCountRow?.count ?? 0;
+
+    if (activeAdminCount <= 1) {
+      throw Object.assign(
+        new Error("Cannot deactivate the only active administrator account."),
+        { status: 400 }
+      );
+    }
+  }
+
+  const now = new Date().toISOString();
+  db.prepare(
+    "UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?"
+  ).run(isActive ? 1 : 0, now, id);
+
+  const updated = findUserById(id);
+  if (!updated) {
+    throw new Error("User status was updated but user could not be retrieved.");
+  }
+  return updated;
+}
+
 
 /**
  * Authenticate a user by username and password, issuing a signed JWT on success.
@@ -298,3 +388,78 @@ export async function seedInitialAdmin(): Promise<{
 
   return { created: true, username };
 }
+
+// ---------------------------------------------------------------------------
+// Development test accounts bootstrap (Local development ONLY)
+// ---------------------------------------------------------------------------
+
+/**
+ * Deterministic local development credentials for ISSUER and VERIFIER accounts.
+ *
+ * NOTE: These accounts are for LOCAL DEVELOPMENT ONLY.
+ * Never used or created in production.
+ */
+export const DEV_TEST_USERS = [
+  {
+    username: "dev-issuer",
+    email: "issuer@certverify.local",
+    password: "DevIssuer@2024!",
+    role: "ISSUER" as const,
+  },
+  {
+    username: "dev-verifier",
+    email: "verifier@certverify.local",
+    password: "DevVerifier@2024!",
+    role: "VERIFIER" as const,
+  },
+] as const;
+
+/**
+ * Seed deterministic test accounts for local role testing (ISSUER, VERIFIER).
+ *
+ * Safety Invariants:
+ *  - STRICTLY disabled in production (returns immediately if IS_PRODUCTION is true or NODE_ENV === 'production').
+ *  - Completely idempotent: checks if user already exists before inserting.
+ *  - Never modifies or duplicates the existing ADMIN account.
+ *
+ * @returns Summary of accounts created or skipped.
+ */
+export async function seedDevUsers(): Promise<{
+  created: string[];
+  skipped: string[];
+}> {
+  if (IS_PRODUCTION || process.env["NODE_ENV"] === "production") {
+    return { created: [], skipped: [] };
+  }
+
+  const db = getDb();
+  const created: string[] = [];
+  const skipped: string[] = [];
+
+  for (const account of DEV_TEST_USERS) {
+    const existing = db
+      .prepare("SELECT id, username FROM users WHERE username = ? COLLATE NOCASE")
+      .get(account.username) as { id: number; username: string } | undefined;
+
+    if (existing) {
+      skipped.push(account.username);
+    } else {
+      await createUser({
+        username: account.username,
+        email: account.email,
+        password: account.password,
+        role: account.role,
+      });
+      created.push(account.username);
+    }
+  }
+
+  if (created.length > 0) {
+    console.info(
+      `[authService] Development test accounts seeded: ${created.join(", ")}`
+    );
+  }
+
+  return { created, skipped };
+}
+

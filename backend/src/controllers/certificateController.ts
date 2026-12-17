@@ -20,6 +20,11 @@ import {
   listCertificates,
   revokeCertificate,
 } from "../services/certificateService.js";
+import {
+  registerDatabaseCertificate,
+  verifyDatabaseCertificate,
+  revokeDatabaseCertificate,
+} from "../services/database/databaseCertificateService.js";
 
 // ---------------------------------------------------------------------------
 // POST /api/certificates
@@ -31,6 +36,7 @@ import {
  * Expects multipart/form-data with:
  *   - certificateId (text field)
  *   - certificate   (file field, required)
+ *   - verificationMethod (optional: 'BLOCKCHAIN' | 'DATABASE', default 'BLOCKCHAIN')
  *
  * Responds:
  *   201 Created   — successful registration
@@ -57,7 +63,12 @@ export async function postCertificate(
       return;
     }
 
-    const { certificateId } = req.body as { certificateId?: string };
+    const { certificateId, recipientName, verificationMethod, method } = req.body as {
+      certificateId?: string;
+      recipientName?: string;
+      verificationMethod?: string;
+      method?: string;
+    };
 
     // Extract the authenticated issuer ID from the verified JWT.
     // req.user is guaranteed to be present at this point because authenticate
@@ -65,9 +76,53 @@ export async function postCertificate(
     // The client CANNOT override this value via body, form field, or query parameter.
     const issuerUserId = req.user!.sub;
 
-    // Call the service — it handles all business logic and throws AppErrors
+    const requestedMethod = (
+      verificationMethod ||
+      method ||
+      (req.query.method as string) ||
+      "BLOCKCHAIN"
+    ).toUpperCase();
+
+    // Approach 2: Conventional Database
+    if (requestedMethod === "DATABASE") {
+      const result = await registerDatabaseCertificate({
+        certificateId: certificateId ?? "",
+        recipientName: recipientName ? recipientName.trim() : null,
+        fileBuffer: req.file.buffer,
+        originalFilename: req.file.originalname,
+        mimeType: req.file.mimetype,
+        issuerUserId,
+      });
+
+      res.status(201).json({
+        success: true,
+        message: "Certificate registered successfully in conventional database.",
+        data: {
+          certificateId: result.certificateId,
+          recipientName: result.recipientName ?? null,
+          sha256Hex: result.sha256Hex,
+          txHash: "",
+          blockNumber: 0,
+          issuerAddress: "",
+          issuerUserId: result.issuerUserId,
+          registeredAt: result.registeredAt,
+          verificationMethod: "DATABASE",
+          trustedRecord: "SQLite Database",
+          file: {
+            originalFilename: result.originalFilename,
+            storedFilename: result.storedFilename,
+            mimeType: result.mimeType,
+            fileSizeBytes: result.fileSizeBytes,
+          },
+        },
+      });
+      return;
+    }
+
+    // Approach 1: Blockchain
     const result = await registerCertificate({
       certificateId: certificateId ?? "",
+      recipientName: recipientName ? recipientName.trim() : null,
       fileBuffer: req.file.buffer,
       originalFilename: req.file.originalname,
       mimeType: req.file.mimetype,
@@ -76,15 +131,18 @@ export async function postCertificate(
 
     res.status(201).json({
       success: true,
-      message: "Certificate registered successfully.",
+      message: "Certificate registered successfully on blockchain.",
       data: {
         certificateId: result.certificateId,
+        recipientName: result.recipientName ?? null,
         sha256Hex: result.sha256Hex,
         txHash: result.txHash,
         blockNumber: result.blockNumber,
         issuerAddress: result.issuerAddress,
         issuerUserId: result.issuerUserId,
         registeredAt: result.registeredAt,
+        verificationMethod: "BLOCKCHAIN",
+        trustedRecord: "Smart Contract Ledger",
         file: {
           originalFilename: result.originalFilename,
           storedFilename: result.storedFilename,
@@ -98,8 +156,20 @@ export async function postCertificate(
   }
 }
 
+/**
+ * Handle dedicated POST /api/certificates/database
+ */
+export async function postDatabaseCertificate(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  req.body.verificationMethod = "DATABASE";
+  return postCertificate(req, res, next);
+}
+
 // ---------------------------------------------------------------------------
-// POST /api/certificates/verify (Stage D)
+// POST /api/certificates/verify
 // ---------------------------------------------------------------------------
 
 /**
@@ -108,11 +178,12 @@ export async function postCertificate(
  * Expects multipart/form-data with:
  *   - certificateId (text field)
  *   - certificate   (file field, required)
+ *   - verificationMethod (optional: 'BLOCKCHAIN' | 'DATABASE', default 'BLOCKCHAIN')
  *
  * Responds:
- *   200 OK — verification executed against blockchain
+ *   200 OK — verification executed against selected verification method
  *   400 Bad Request — missing/invalid certificateId or missing/invalid file
- *   500 Internal Server Error — blockchain RPC failure or unexpected error
+ *   500 Internal Server Error — unexpected error
  */
 export async function verifyCertificate(
   req: Request,
@@ -131,13 +202,57 @@ export async function verifyCertificate(
       return;
     }
 
-    const { certificateId } = req.body as { certificateId?: string };
+    const { certificateId, verificationMethod, method } = req.body as {
+      certificateId?: string;
+      verificationMethod?: string;
+      method?: string;
+    };
 
     // Extract the authenticated user ID from the verified JWT for audit logging.
     // req.user is guaranteed to be present because authenticate + requireRole ran first.
     // The client CANNOT override this value via body, form field, or query parameter.
     const requestedByUserId = req.user!.sub;
 
+    const requestedMethod = (
+      verificationMethod ||
+      method ||
+      (req.query.method as string) ||
+      "BLOCKCHAIN"
+    ).toUpperCase();
+
+    // Approach 2: Conventional Database
+    if (requestedMethod === "DATABASE") {
+      const result = await verifyDatabaseCertificate({
+        certificateId: certificateId ?? "",
+        fileBuffer: req.file.buffer,
+        requestedByUserId,
+        requestIp: req.ip ?? req.socket.remoteAddress ?? null,
+      });
+
+      res.status(200).json({
+        success: true,
+        message: "Certificate verification completed against conventional database.",
+        data: {
+          certificateId: result.certificateId,
+          status: result.status,
+          hashMatches: result.hashMatches,
+          revoked: result.revoked,
+          exists: result.exists,
+          submittedHash: result.submittedHash,
+          storedHash: result.storedHash,
+          recipientName: result.recipientName ?? null,
+          issuerUsername: result.issuerUsername ?? null,
+          registeredAt: result.registeredAt,
+          verificationMethod: "DATABASE",
+          trustedRecord: "SQLite Database",
+          verificationSource: "Centralized Database",
+          message: result.message,
+        },
+      });
+      return;
+    }
+
+    // Approach 1: Blockchain
     const result = await verifyCertificateDocument({
       certificateId: certificateId ?? "",
       fileBuffer: req.file.buffer,
@@ -145,10 +260,9 @@ export async function verifyCertificate(
       requestIp: req.ip ?? req.socket.remoteAddress ?? null,
     });
 
-
     res.status(200).json({
       success: true,
-      message: "Certificate verification completed.",
+      message: "Certificate verification completed against blockchain.",
       data: {
         certificateId: result.certificateId,
         status: result.status,
@@ -156,6 +270,9 @@ export async function verifyCertificate(
         revoked: result.revoked,
         exists: result.exists,
         submittedHash: result.submittedHash,
+        verificationMethod: "BLOCKCHAIN",
+        trustedRecord: "Smart Contract Ledger",
+        verificationSource: "Blockchain Ledger",
         ...(result.issuerAddress ? { issuerAddress: result.issuerAddress } : {}),
         ...(result.registeredAt ? { registeredAt: result.registeredAt } : {}),
       },
@@ -163,6 +280,18 @@ export async function verifyCertificate(
   } catch (err) {
     next(err);
   }
+}
+
+/**
+ * Handle dedicated POST /api/certificates/database/verify
+ */
+export async function verifyDatabaseCertificateHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  req.body.verificationMethod = "DATABASE";
+  return verifyCertificate(req, res, next);
 }
 
 // ---------------------------------------------------------------------------
@@ -217,7 +346,20 @@ export async function listCertificatesHandler(
   try {
     const limit = req.query.limit ? Number(req.query.limit) : 50;
     const offset = req.query.offset ? Number(req.query.offset) : 0;
-    const result = listCertificates(limit, offset);
+
+    // Role-based data scoping:
+    // ISSUER: strictly scoped to own certificates (req.user.sub)
+    // ADMIN / VERIFIER: can view all certificates, or optionally filter by ?issuerUserId / ?issuer_user_id
+    let issuerUserId: number | undefined;
+    const issuerParam = req.query.issuerUserId ?? req.query.issuer_user_id;
+    if (req.user?.role === "ISSUER") {
+      issuerUserId = req.user.sub;
+    } else if (issuerParam) {
+      issuerUserId = Number(issuerParam);
+    }
+
+    const methodParam = (req.query.method ?? req.query.verificationMethod) as string | undefined;
+    const result = listCertificates(limit, offset, issuerUserId, methodParam);
     res.status(200).json({
       success: true,
       data: result,
@@ -234,21 +376,16 @@ export async function listCertificatesHandler(
 /**
  * Handle POST /api/certificates/:id/revoke
  *
- * Revokes an existing certificate by calling the smart contract's
- * revokeCertificate() function (onlyOwner).
+ * Revokes an existing certificate by calling the appropriate revocation
+ * mechanism (smart contract for blockchain, SQLite update for database).
  *
  * Authorization (enforced by middleware AND service layer):
  *   ADMIN — may revoke any certificate
  *   ISSUER — may only revoke certificates they originally issued
  *   VERIFIER — rejected with 403 (by requireRole middleware)
  *
- * Security:
- *   - certificateId comes from req.params.id (URL path) — validated by the service.
- *   - requestedByUserId comes from req.user.sub (verified JWT) — never from the body.
- *   - requestedByRole comes from req.user.role (verified JWT) — never from the body.
- *
  * Responds:
- *   200 OK          — successful revocation with txHash, blockNumber, revokedAt
+ *   200 OK          — successful revocation
  *   400 Bad Request — invalid certificate ID format
  *   403 Forbidden   — ISSUER attempting to revoke another issuer's certificate
  *   404 Not Found   — certificate does not exist
@@ -279,9 +416,43 @@ export async function revokeCertificateHandler(
       message: "Certificate revoked successfully.",
       data: {
         certificateId: result.certificateId,
-        txHash: result.txHash,
-        blockNumber: result.blockNumber,
+        ...(result.txHash ? { txHash: result.txHash } : {}),
+        ...(result.blockNumber ? { blockNumber: result.blockNumber } : {}),
         revokedAt: result.revokedAt,
+        ...(result.verificationMethod ? { verificationMethod: result.verificationMethod } : {}),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Handle dedicated POST /api/certificates/database/:id/revoke
+ */
+export async function revokeDatabaseCertificateHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const requestedByUserId = req.user!.sub;
+    const requestedByRole = req.user!.role as "ADMIN" | "ISSUER";
+    const { id: certificateId } = req.params;
+
+    const result = await revokeDatabaseCertificate({
+      certificateId: certificateId ?? "",
+      requestedByUserId,
+      requestedByRole,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Certificate revoked successfully in conventional database.",
+      data: {
+        certificateId: result.certificateId,
+        revokedAt: result.revokedAt,
+        verificationMethod: "DATABASE",
       },
     });
   } catch (err) {

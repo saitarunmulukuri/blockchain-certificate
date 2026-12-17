@@ -17,6 +17,7 @@
 
 import { unlink } from "node:fs/promises";
 import { getDb } from "../database/db.js";
+import { CHECK_RECIPIENT_NAME_COLUMN } from "../database/schema.js";
 import { hashBuffer } from "./hashing/hashingService.js";
 import { storeCertificateFile } from "./storage/storageService.js";
 import {
@@ -24,16 +25,24 @@ import {
   OnChainRegistrationResult,
   verifyOnChain,
   revokeOnChain,
+  checkBlockchainConnectivity,
+  getContractArtifact,
 } from "./blockchain/blockchainService.js";
+import {
+  getDatabaseCertificateDetails,
+  revokeDatabaseCertificate,
+} from "./database/databaseCertificateService.js";
 import {
   RegisterCertificateInput,
   RegisterCertificateResult,
   VerificationStatus,
+  VerificationMethod,
   VerifyCertificateInput,
   VerifyCertificateResult,
   CertificateDetailsResult,
   CertificateSummary,
   CertificateRecord,
+  DashboardStatsResult,
 } from "../types/certificate.js";
 import type { VerificationLog, VerificationLogOutcome } from "../types/auth.js";
 import type {
@@ -55,7 +64,9 @@ export type {
   VerificationLogOutcome,
   RevokeCertificateInput,
   RevokeCertificateResult,
+  DashboardStatsResult,
 };
+
 
 
 // ---------------------------------------------------------------------------
@@ -130,6 +141,7 @@ export function findExistingCertificate(
  */
 function persistCertificate(params: {
   certificateId: string;
+  recipientName?: string | null;
   originalFilename: string;
   storedFilename: string;
   mimeType: string;
@@ -145,38 +157,80 @@ function persistCertificate(params: {
 
   const now = new Date().toISOString();
 
-  db.prepare(`
-    INSERT INTO certificates (
-      certificate_id,
-      original_filename,
-      stored_filename,
-      mime_type,
-      file_size_bytes,
-      sha256_hex,
-      issuer_address,
-      issuer_user_id,
-      tx_hash,
-      block_number,
-      is_revoked,
-      registered_at,
-      created_at,
-      updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
-  `).run(
-    params.certificateId,
-    params.originalFilename,
-    params.storedFilename,
-    params.mimeType,
-    params.fileSizeBytes,
-    params.sha256Hex,
-    params.issuerAddress,
-    params.issuerUserId,
-    params.txHash,
-    params.blockNumber,
-    params.registeredAt,
-    now,
-    now
-  );
+  // Check if recipient_name column is present in SQLite
+  const recipientCol = db
+    .prepare(CHECK_RECIPIENT_NAME_COLUMN)
+    .get() as { cnt: number } | undefined;
+
+  if (recipientCol && recipientCol.cnt > 0) {
+    db.prepare(`
+      INSERT INTO certificates (
+        certificate_id,
+        recipient_name,
+        original_filename,
+        stored_filename,
+        mime_type,
+        file_size_bytes,
+        sha256_hex,
+        issuer_address,
+        issuer_user_id,
+        tx_hash,
+        block_number,
+        is_revoked,
+        registered_at,
+        created_at,
+        updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+    `).run(
+      params.certificateId,
+      params.recipientName ?? null,
+      params.originalFilename,
+      params.storedFilename,
+      params.mimeType,
+      params.fileSizeBytes,
+      params.sha256Hex,
+      params.issuerAddress,
+      params.issuerUserId,
+      params.txHash,
+      params.blockNumber,
+      params.registeredAt,
+      now,
+      now
+    );
+  } else {
+    db.prepare(`
+      INSERT INTO certificates (
+        certificate_id,
+        original_filename,
+        stored_filename,
+        mime_type,
+        file_size_bytes,
+        sha256_hex,
+        issuer_address,
+        issuer_user_id,
+        tx_hash,
+        block_number,
+        is_revoked,
+        registered_at,
+        created_at,
+        updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+    `).run(
+      params.certificateId,
+      params.originalFilename,
+      params.storedFilename,
+      params.mimeType,
+      params.fileSizeBytes,
+      params.sha256Hex,
+      params.issuerAddress,
+      params.issuerUserId,
+      params.txHash,
+      params.blockNumber,
+      params.registeredAt,
+      now,
+      now
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -254,6 +308,7 @@ export async function registerCertificate(
   try {
     persistCertificate({
       certificateId,
+      recipientName: input.recipientName ?? null,
       originalFilename: stored.originalFilename,
       storedFilename: stored.storedFilename,
       mimeType: stored.mimeType,
@@ -293,6 +348,7 @@ export async function registerCertificate(
   // --- 7. Return result ---
   return {
     certificateId,
+    recipientName: input.recipientName ?? null,
     sha256Hex,
     txHash: onChain.txHash,
     blockNumber: onChain.blockNumber,
@@ -447,7 +503,7 @@ export function getVerificationLogs(certificateId?: string): VerificationLog[] {
   if (certificateId) {
     rows = db
       .prepare(
-        `SELECT id, certificate_id, outcome, submitted_hash, requested_by_user_id, request_ip, created_at
+        `SELECT id, certificate_id, outcome, submitted_hash, requested_by_user_id, request_ip, created_at, verification_method
          FROM verification_logs
          WHERE certificate_id = ?
          ORDER BY id DESC`
@@ -456,7 +512,7 @@ export function getVerificationLogs(certificateId?: string): VerificationLog[] {
   } else {
     rows = db
       .prepare(
-        `SELECT id, certificate_id, outcome, submitted_hash, requested_by_user_id, request_ip, created_at
+        `SELECT id, certificate_id, outcome, submitted_hash, requested_by_user_id, request_ip, created_at, verification_method
          FROM verification_logs
          ORDER BY id DESC`
       )
@@ -474,6 +530,8 @@ export function getVerificationLogs(certificateId?: string): VerificationLog[] {
         : null,
     requestIp: r["request_ip"] != null ? String(r["request_ip"]) : null,
     createdAt: String(r["created_at"]),
+    verificationMethod:
+      (r["verification_method"] as "BLOCKCHAIN" | "DATABASE") || "BLOCKCHAIN",
   }));
 }
 
@@ -497,13 +555,20 @@ export async function getCertificateDetails(
 
   const row = db
     .prepare(
-      `SELECT certificate_id, original_filename, mime_type, file_size_bytes,
-              sha256_hex, issuer_address, issuer_user_id, tx_hash, block_number, is_revoked,
-              registered_at, created_at
-       FROM certificates
-       WHERE certificate_id = ?`
+      `SELECT c.certificate_id, c.recipient_name, c.original_filename, c.mime_type, c.file_size_bytes,
+              c.sha256_hex, c.issuer_address, c.issuer_user_id, c.tx_hash, c.block_number, c.is_revoked,
+              c.registered_at, c.created_at, c.revoked_at, c.verification_method,
+              u.username AS issuer_username
+       FROM certificates c
+       LEFT JOIN users u ON c.issuer_user_id = u.id
+       WHERE c.certificate_id = ?`
     )
     .get(certificateId) as Record<string, unknown> | undefined;
+
+  // Approach 2: If registered under conventional database, delegate to database details
+  if (row && row["verification_method"] === "DATABASE") {
+    return getDatabaseCertificateDetails(certificateId);
+  }
 
   // Query blockchain: if we have local hash, check it; otherwise use zero hash
   const hashToCheck =
@@ -519,8 +584,20 @@ export async function getCertificateDetails(
     );
   }
 
+  let chainStatus: "ACTIVE" | "REVOKED" | "NOT_ON_CURRENT_CHAIN";
+  if (!onChain.exists) {
+    chainStatus = "NOT_ON_CURRENT_CHAIN";
+  } else if (onChain.revoked) {
+    chainStatus = "REVOKED";
+  } else {
+    chainStatus = "ACTIVE";
+  }
+
   return {
     certificateId,
+    chainStatus,
+    verificationMethod: "BLOCKCHAIN",
+    trustedRecord: "Smart Contract Ledger",
     blockchain: {
       exists: onChain.exists,
       revoked: onChain.revoked,
@@ -533,18 +610,27 @@ export async function getCertificateDetails(
     },
     local: row
       ? {
+          recipientName:
+            row["recipient_name"] != null ? String(row["recipient_name"]) : null,
+          issuerUsername:
+            row["issuer_username"] != null ? String(row["issuer_username"]) : null,
           originalFilename: String(row["original_filename"]),
           mimeType: String(row["mime_type"]),
           fileSizeBytes: Number(row["file_size_bytes"]),
           sha256Hex: String(row["sha256_hex"]),
-          txHash: String(row["tx_hash"]),
-          blockNumber: Number(row["block_number"]),
+          txHash: String(row["tx_hash"] || ""),
+          blockNumber: Number(row["block_number"] || 0),
           issuerUserId:
             row["issuer_user_id"] != null
               ? Number(row["issuer_user_id"])
               : null,
           registeredAt: String(row["registered_at"]),
           createdAt: String(row["created_at"]),
+          isRevoked: Boolean(row["is_revoked"]),
+          revokedAt:
+            row["revoked_at"] != null ? String(row["revoked_at"]) : null,
+          verificationMethod:
+            (row["verification_method"] as VerificationMethod) || "BLOCKCHAIN",
         }
       : null,
   };
@@ -556,43 +642,190 @@ export async function getCertificateDetails(
  */
 export function listCertificates(
   limit = 50,
-  offset = 0
+  offset = 0,
+  issuerUserId?: number,
+  verificationMethod?: string
 ): { certificates: CertificateSummary[]; total: number } {
   const db = getDb();
-  const countRow = db
-    .prepare("SELECT COUNT(*) as count FROM certificates")
-    .get() as { count: number };
+
+  let countSql = "SELECT COUNT(*) as count FROM certificates c";
+  let querySql = `
+    SELECT c.certificate_id, c.recipient_name, c.original_filename, c.mime_type, c.file_size_bytes,
+           c.sha256_hex, c.issuer_address, c.issuer_user_id, c.tx_hash, c.block_number, c.is_revoked,
+           c.registered_at, c.created_at, c.verification_method,
+           u.username AS issuer_username
+    FROM certificates c
+    LEFT JOIN users u ON c.issuer_user_id = u.id
+  `;
+  const conditions: string[] = [];
+  const countParams: (number | string)[] = [];
+  const queryParams: (number | string)[] = [];
+
+  if (issuerUserId !== undefined && !Number.isNaN(issuerUserId)) {
+    conditions.push("c.issuer_user_id = ?");
+    countParams.push(issuerUserId);
+    queryParams.push(issuerUserId);
+  }
+
+  if (verificationMethod) {
+    conditions.push("c.verification_method = ?");
+    countParams.push(verificationMethod.toUpperCase());
+    queryParams.push(verificationMethod.toUpperCase());
+  }
+
+  if (conditions.length > 0) {
+    const whereClause = " WHERE " + conditions.join(" AND ");
+    countSql += whereClause;
+    querySql += whereClause;
+  }
+
+  querySql += " ORDER BY c.id DESC LIMIT ? OFFSET ?";
+  queryParams.push(limit, offset);
+
+  const countRow = db.prepare(countSql).get(...countParams) as
+    | { count: number }
+    | undefined;
   const total = countRow?.count ?? 0;
 
-  const rows = db
-    .prepare(
-      `SELECT certificate_id, original_filename, mime_type, file_size_bytes,
-              sha256_hex, issuer_address, issuer_user_id, tx_hash, block_number, is_revoked,
-              registered_at, created_at
-       FROM certificates
-       ORDER BY id DESC
-       LIMIT ? OFFSET ?`
-    )
-    .all(limit, offset) as Record<string, unknown>[];
+  const rows = db.prepare(querySql).all(...queryParams) as Record<
+    string,
+    unknown
+  >[];
 
   const certificates: CertificateSummary[] = rows.map((r) => ({
     certificateId: String(r["certificate_id"]),
+    recipientName:
+      r["recipient_name"] != null ? String(r["recipient_name"]) : null,
     originalFilename: String(r["original_filename"]),
     mimeType: String(r["mime_type"]),
     fileSizeBytes: Number(r["file_size_bytes"]),
     sha256Hex: String(r["sha256_hex"]),
-    issuerAddress: String(r["issuer_address"]),
+    issuerAddress: String(r["issuer_address"] || ""),
     issuerUserId:
       r["issuer_user_id"] != null ? Number(r["issuer_user_id"]) : null,
-    txHash: String(r["tx_hash"]),
-    blockNumber: Number(r["block_number"]),
+    issuerUsername:
+      r["issuer_username"] != null ? String(r["issuer_username"]) : null,
+    txHash: String(r["tx_hash"] || ""),
+    blockNumber: Number(r["block_number"] || 0),
     isRevoked: Boolean(r["is_revoked"]),
+    chainStatus: Boolean(r["is_revoked"]) ? "REVOKED" : "ACTIVE",
+    verificationMethod:
+      (r["verification_method"] as VerificationMethod) || "BLOCKCHAIN",
     registeredAt: String(r["registered_at"]),
     createdAt: String(r["created_at"]),
   }));
 
   return { certificates, total };
 }
+
+
+/**
+ * Retrieve real system statistics and metrics across the database and blockchain.
+ */
+export async function getDashboardStats(
+  userRole?: string,
+  userId?: number
+): Promise<DashboardStatsResult> {
+  const db = getDb();
+
+  const totalCertRow = db
+    .prepare("SELECT COUNT(*) as count FROM certificates")
+    .get() as { count: number };
+  const totalRegistered = totalCertRow?.count ?? 0;
+
+  const activeCertRow = db
+    .prepare("SELECT COUNT(*) as count FROM certificates WHERE is_revoked = 0")
+    .get() as { count: number };
+  const active = activeCertRow?.count ?? 0;
+
+  const revokedCertRow = db
+    .prepare("SELECT COUNT(*) as count FROM certificates WHERE is_revoked = 1")
+    .get() as { count: number };
+  const revoked = revokedCertRow?.count ?? 0;
+
+  const issuersRow = db
+    .prepare("SELECT COUNT(*) as count FROM users WHERE role = 'ISSUER' AND is_active = 1")
+    .get() as { count: number };
+  const totalIssuers = issuersRow?.count ?? 0;
+
+  const verifiersRow = db
+    .prepare("SELECT COUNT(*) as count FROM users WHERE role = 'VERIFIER' AND is_active = 1")
+    .get() as { count: number };
+  const totalVerifiers = verifiersRow?.count ?? 0;
+
+  const verificationsRow = db
+    .prepare("SELECT COUNT(*) as count FROM verification_logs")
+    .get() as { count: number };
+  const totalVerifications = verificationsRow?.count ?? 0;
+
+  let connInfo: { connected: boolean; contractCodePresent?: boolean } = {
+    connected: false,
+  };
+  try {
+    connInfo = await checkBlockchainConnectivity();
+  } catch {
+    // node down
+  }
+
+  const dbCountRow = db
+    .prepare("SELECT COUNT(*) as count FROM certificates WHERE verification_method = 'DATABASE'")
+    .get() as { count: number } | undefined;
+  const bcCountRow = db
+    .prepare("SELECT COUNT(*) as count FROM certificates WHERE verification_method = 'BLOCKCHAIN' OR verification_method IS NULL")
+    .get() as { count: number } | undefined;
+
+  const result: DashboardStatsResult = {
+    totalRegistered,
+    active,
+    revoked,
+    totalIssuers,
+    totalVerifiers,
+    totalVerifications,
+    blockchainConnected: connInfo.connected && Boolean(connInfo.contractCodePresent),
+    methods: {
+      blockchain: bcCountRow?.count ?? 0,
+      database: dbCountRow?.count ?? 0,
+    },
+  };
+
+  if (connInfo.connected) {
+    try {
+      const artifact = getContractArtifact();
+      result.contractAddress = artifact.address;
+    } catch {
+      // ignore
+    }
+  }
+
+  if (userRole === "ISSUER" && userId) {
+    const myTotalRow = db
+      .prepare("SELECT COUNT(*) as count FROM certificates WHERE issuer_user_id = ?")
+      .get(userId) as { count: number };
+    const myActiveRow = db
+      .prepare("SELECT COUNT(*) as count FROM certificates WHERE issuer_user_id = ? AND is_revoked = 0")
+      .get(userId) as { count: number };
+    const myRevokedRow = db
+      .prepare("SELECT COUNT(*) as count FROM certificates WHERE issuer_user_id = ? AND is_revoked = 1")
+      .get(userId) as { count: number };
+
+    result.userMetrics = {
+      myTotal: myTotalRow?.count ?? 0,
+      myActive: myActiveRow?.count ?? 0,
+      myRevoked: myRevokedRow?.count ?? 0,
+    };
+  } else if (userRole === "VERIFIER" && userId) {
+    const myVerificationsRow = db
+      .prepare("SELECT COUNT(*) as count FROM verification_logs WHERE requested_by_user_id = ?")
+      .get(userId) as { count: number };
+
+    result.userMetrics = {
+      myVerifications: myVerificationsRow?.count ?? 0,
+    };
+  }
+
+  return result;
+}
+
 
 
 // ---------------------------------------------------------------------------
@@ -637,12 +870,12 @@ export async function revokeCertificate(
   const db = getDb();
   const row = db
     .prepare(
-      `SELECT certificate_id, is_revoked, issuer_user_id
+      `SELECT certificate_id, is_revoked, issuer_user_id, verification_method
        FROM certificates
        WHERE certificate_id = ?`
     )
     .get(certificateId) as
-    | { certificate_id: string; is_revoked: number; issuer_user_id: number | null }
+    | { certificate_id: string; is_revoked: number; issuer_user_id: number | null; verification_method?: string }
     | undefined;
 
   if (!row) {
@@ -650,6 +883,11 @@ export async function revokeCertificate(
       new Error(`Certificate with ID '${certificateId}' not found.`),
       { status: 404 }
     );
+  }
+
+  // Approach 2: If registered under conventional database, delegate to database revocation
+  if (row.verification_method === "DATABASE") {
+    return revokeDatabaseCertificate(input);
   }
 
   // 3. Fast-path: local cache indicates already revoked (saves a blockchain call)

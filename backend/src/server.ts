@@ -26,7 +26,7 @@ import {
   getJwtSecret,
 } from "./config/env.js";
 import { initializeDatabase, closeDatabase } from "./database/db.js";
-import { seedInitialAdmin } from "./services/auth/authService.js";
+import { seedInitialAdmin, seedDevUsers } from "./services/auth/authService.js";
 import { initializeBlockchainService } from "./services/blockchain/blockchainService.js";
 import { ensureUploadDirectory } from "./services/storage/storageService.js";
 
@@ -63,6 +63,15 @@ async function startServer(): Promise<void> {
   } catch (err) {
     console.error("[startup] Initial admin bootstrap failed:", err);
     process.exit(1);
+  }
+
+  // 2b. Development test accounts bootstrap (Development ONLY)
+  if (process.env["NODE_ENV"] !== "production") {
+    try {
+      await seedDevUsers();
+    } catch (err) {
+      console.warn("[startup] Development seed failed:", err);
+    }
   }
 
   // 3. Upload directory

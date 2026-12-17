@@ -199,3 +199,75 @@ export const CREATE_CERTIFICATES_ISSUER_USER_INDEX = `
   CREATE INDEX IF NOT EXISTS idx_certificates_issuer_user_id
   ON certificates (issuer_user_id)
 `;
+
+// ---------------------------------------------------------------------------
+// Alter certificates: add recipient_name column (idempotent via schema check)
+// ---------------------------------------------------------------------------
+
+/**
+ * SQL to check whether recipient_name already exists in the certificates table.
+ */
+export const CHECK_RECIPIENT_NAME_COLUMN = `
+  SELECT COUNT(*) as cnt
+  FROM pragma_table_info('certificates')
+  WHERE name = 'recipient_name'
+`;
+
+/**
+ * Adds the recipient_name column to certificates.
+ * NULL for certificates registered without a designated recipient.
+ */
+export const ALTER_CERTIFICATES_ADD_RECIPIENT_NAME = `
+  ALTER TABLE certificates
+  ADD COLUMN recipient_name TEXT DEFAULT NULL
+`;
+
+// ---------------------------------------------------------------------------
+// System metadata table (for tracking deployment fingerprint & chain state)
+// ---------------------------------------------------------------------------
+
+export const CREATE_SYSTEM_METADATA_TABLE = `
+  CREATE TABLE IF NOT EXISTS system_metadata (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+  ) STRICT
+`;
+
+// ---------------------------------------------------------------------------
+// Alter certificates: add verification_method column (idempotent via schema check)
+// ---------------------------------------------------------------------------
+
+export const CHECK_VERIFICATION_METHOD_COLUMN = `
+  SELECT COUNT(*) as cnt
+  FROM pragma_table_info('certificates')
+  WHERE name = 'verification_method'
+`;
+
+export const ALTER_CERTIFICATES_ADD_VERIFICATION_METHOD = `
+  ALTER TABLE certificates
+  ADD COLUMN verification_method TEXT NOT NULL DEFAULT 'BLOCKCHAIN'
+`;
+
+export const CREATE_CERTIFICATES_METHOD_INDEX = `
+  CREATE INDEX IF NOT EXISTS idx_certificates_verification_method
+  ON certificates (verification_method)
+`;
+
+// ---------------------------------------------------------------------------
+// Alter verification_logs: add verification_method column (idempotent via schema check)
+// ---------------------------------------------------------------------------
+
+export const CHECK_VERIFICATION_LOGS_METHOD_COLUMN = `
+  SELECT COUNT(*) as cnt
+  FROM pragma_table_info('verification_logs')
+  WHERE name = 'verification_method'
+`;
+
+export const ALTER_VERIFICATION_LOGS_ADD_METHOD = `
+  ALTER TABLE verification_logs
+  ADD COLUMN verification_method TEXT NOT NULL DEFAULT 'BLOCKCHAIN'
+`;
+
+
+

@@ -1,0 +1,2737 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   Design Tokens — CNS Project 97
+   Blockchain-Based Certificate Verification
+   ============================================================ */
+
+@layer base {
+  :root {
+    /* shadcn/ui HSL CSS variables — mapped from locked palette */
+    --background: 210 40% 98%;          /* #F8FAFC */
+    --foreground: 215 28% 17%;          /* near #1E293B */
+
+    --card: 0 0% 100%;                  /* #FFFFFF */
+    --card-foreground: 215 28% 17%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 28% 17%;
+
+    --primary: 195 100% 33%;            /* #007EA7 */
+    --primary-foreground: 0 0% 100%;    /* #FFFFFF */
+
+    --secondary: 210 40% 96%;           /* #F1F5F9 */
+    --secondary-foreground: 215 25% 27%;
+
+    --muted: 210 40% 96%;               /* #F1F5F9 */
+    --muted-foreground: 215 16% 47%;    /* #64748B */
+
+    --accent: 210 40% 96%;
+    --accent-foreground: 215 25% 27%;
+
+    --destructive: 0 84% 60%;           /* #EF4444 */
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 214 32% 91%;              /* #E2E8F0 */
+    --input: 214 32% 91%;
+    --ring: 195 100% 33%;               /* #007EA7 */
+
+    --radius: 0.5rem;
+
+    /* Semantic status colours */
+    --success: 142 71% 45%;             /* #22C55E */
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;              /* #F59E0B */
+    --warning-foreground: 0 0% 100%;
+
+    /* App-specific surface tokens */
+    --surface: 0 0% 100%;
+    --surface-secondary: 210 40% 96%;
+    --dark-surface: 220 15% 16%;        /* #232830 */
+    --dark-border: 220 11% 22%;         /* #323840 */
+    --brand-navy: 220 76% 9%;           /* #040F25 */
+
+    /* Sidebar */
+    --sidebar-width: 248px;
+    --sidebar-collapsed-width: 64px;
+    --navbar-height: 72px;
+  }
+
+  * {
+    border-color: hsl(var(--border));
+    box-sizing: border-box;
+  }
+
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Focus ring — accessible */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  /* Scrollbar styling — subtle */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--border));
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.5);
+  }
+}
+
+/* ── Landing page: anchor scroll offset ──────────────────
+   Ensures the sticky navbar (72px) + 8px breathing room
+   does not cover section headings on anchor navigation.
+   Applied to every section that is a navbar target.        */
+#problem,
+#how-it-works,
+#security,
+#certificate-demo,
+#verify-demo,
+#use-cases,
+#get-started {
+  scroll-margin-top: 80px; /* NAVBAR_H (72px) + 8px */
+}
+
+/* ── Certificate animation keyframes ────────────────── */
+@keyframes cert-appear {
+  from { opacity: 0; transform: perspective(800px) rotateX(20deg) rotateY(-10deg) translateY(20px); }
+  to   { opacity: 1; transform: perspective(800px) rotateX(4deg) rotateY(-3deg) translateY(0); }
+}
+@keyframes cert-float {
+  0%, 100% { transform: perspective(800px) rotateX(4deg) rotateY(-3deg) translateY(0); }
+  50%       { transform: perspective(800px) rotateX(4deg) rotateY(-3deg) translateY(-5px); }
+}
+@keyframes cert-process {
+  0%   { transform: perspective(800px) rotateY(0deg); }
+  25%  { transform: perspective(800px) rotateY(6deg); }
+  75%  { transform: perspective(800px) rotateY(-6deg); }
+  100% { transform: perspective(800px) rotateY(0deg); }
+}
+@keyframes cert-success {
+  0%   { transform: perspective(800px) rotateX(4deg) scale(1); }
+  40%  { transform: perspective(800px) rotateX(0deg) scale(1.05); }
+  100% { transform: perspective(800px) rotateX(0deg) scale(1); }
+}
+@keyframes cert-error {
+  0%, 100% { transform: translateX(0); }
+  20%      { transform: translateX(-6px); }
+  40%      { transform: translateX(6px); }
+  60%      { transform: translateX(-4px); }
+  80%      { transform: translateX(4px); }
+}
+@keyframes revoke-stamp {
+  from { opacity: 0; transform: scale(1.8) rotate(-15deg); }
+  to   { opacity: 1; transform: scale(1) rotate(-15deg); }
+}
+
+.animate-cert-appear  { animation: cert-appear  600ms cubic-bezier(0.34,1.56,0.64,1) forwards; }
+.animate-cert-float   { animation: cert-float   3s ease-in-out infinite; }
+.animate-cert-process { animation: cert-process 2.5s ease-in-out infinite; }
+.animate-cert-success { animation: cert-success 500ms cubic-bezier(0.34,1.56,0.64,1) forwards; }
+.animate-cert-error   { animation: cert-error   500ms ease-in-out forwards; }
+.animate-revoke-stamp { animation: revoke-stamp 400ms cubic-bezier(0.34,1.56,0.64,1) forwards; }
+
+@layer utilities {
+  /* Typography scale helpers */
+  .text-hero    { @apply text-[56px] font-bold leading-tight tracking-tight; }
+  .text-page    { @apply text-[30px] font-bold leading-tight; }
+  .text-section { @apply text-[20px] font-semibold leading-snug; }
+  .text-card-title { @apply text-[16px] font-semibold; }
+  .text-body    { @apply text-[14px] font-normal leading-relaxed; }
+  .text-label   { @apply text-[13px] font-medium; }
+  .text-meta    { @apply text-[12px] font-normal text-muted-foreground; }
+  .text-stat    { @apply text-[30px] font-bold leading-none; }
+
+  /* Card token */
+  .card-standard {
+    @apply rounded-xl border border-border bg-card shadow-sm;
+  }
+
+  /* Sidebar transition */
+  .sidebar-transition {
+    transition: width 200ms ease, transform 200ms ease;
+  }
+
+  /* ── Landing page layout system ──────────────────────────
+   *
+   * .landing-container
+   *   Centered, max-width-constrained content container.
+   *   Consistent horizontal padding at all breakpoints.
+   *
+   * .landing-section
+   *   Full-width section with generous vertical padding.
+   *   Provides the rhythmic spacing between sections.
+   *
+   * Section surface variants:
+   *   --light      White surface (#FFFFFF)
+   *   --secondary  Off-white surface (#F1F5F9)
+   *   --dark       Dark navy surface (#232830)
+   *   --brand      Primary deep navy (#040F25)
+   *   --hero       Reserved for the hero (handled per-section)
+   *
+   * .landing-section__inner
+   *   Content flow wrapper inside the container.
+   *   Provides max-width constraints for readable text columns.
+   *
+   *   --centered   Text-centered variant for CTA / hero use.
+   * ──────────────────────────────────────────────────────── */
+
+  .landing-container {
+    /* Wider container for proper 1440–1920px desktop usage */
+    @apply mx-auto w-full px-5 sm:px-8 lg:px-12;
+    max-width: 1440px;
+  }
+
+  .landing-section {
+    /* Padding is handled by the plain-CSS block below.
+       Do NOT add @apply padding here — it stacks with the later rules. */
+    @apply w-full;
+  }
+
+  /* Hero gets extra top padding to clear the fixed navbar */
+  .landing-section--hero {
+    @apply pt-32 sm:pt-36 lg:pt-40 pb-20 sm:pb-24 lg:pb-28;
+    background-color: #FFFFFF;
+  }
+
+  /* Light: white */
+  .landing-section--light {
+    background-color: #FFFFFF;
+  }
+
+  /* Secondary: subtle light gray */
+  .landing-section--secondary {
+    background-color: #F8FAFC;
+  }
+
+  /* Content inner — standard left-aligned */
+  .landing-section__inner {
+    @apply flex flex-col gap-12;
+  }
+
+  /* Content inner — text-centered (hero, CTA) */
+  .landing-section__inner--centered {
+    @apply items-center text-center;
+  }
+
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* =============================================================
+   HERO SECTION — CertVerify Landing Page
+   All classes prefixed hero-* to avoid collision with app styles.
+   ============================================================= */
+
+/* ── Section shell ─────────────────────────────────────────── */
+.hero-section {
+  position: relative;
+  overflow: hidden;
+  background-color: #FFFFFF;
+  /* Clean structural offset so content begins below the 72px fixed navbar */
+  padding-top: var(--navbar-height, 72px);
+}
+
+/* ── Background decoration ────────────────────────────────── */
+.hero-bg-decoration {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Radial glow — primary (top-right, near visual stage) */
+.hero-glow {
+  position: absolute;
+  border-radius: 9999px;
+}
+.hero-glow--primary {
+  width: 640px;
+  height: 640px;
+  right: -120px;
+  top: -80px;
+  background: radial-gradient(
+    circle,
+    rgba(0, 126, 167, 0.07) 0%,
+    transparent 70%
+  );
+}
+.hero-glow--secondary {
+  width: 480px;
+  height: 480px;
+  left: -80px;
+  bottom: -80px;
+  background: radial-gradient(
+    circle,
+    rgba(4, 15, 37, 0.04) 0%,
+    transparent 70%
+  );
+}
+
+/* Dot grid */
+.hero-grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, rgba(0, 126, 167, 0.12) 1px, transparent 1px);
+  background-size: 32px 32px;
+  opacity: 0.45;
+  mask-image: radial-gradient(ellipse 80% 80% at 65% 40%, black 30%, transparent 80%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 80% at 65% 40%, black 30%, transparent 80%);
+}
+
+/* ── Inner two-column grid ─────────────────────────────────── */
+.hero-inner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  /* Mobile: single column */
+  grid-template-columns: 1fr;
+  gap: 2.5rem;
+  padding-top: 2rem;
+  padding-bottom: 2.5rem;
+  align-items: center;
+}
+
+@media (min-width: 1024px) {
+  .hero-inner {
+    /* Desktop: text ≈44%  visual ≈56% — wider proportions with the wider container */
+    grid-template-columns: 44fr 56fr;
+    gap: 3.5rem;
+    padding-top: 2.5rem;
+    padding-bottom: 3.5rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .hero-inner {
+    gap: 4.5rem;
+  }
+}
+
+/* ── TEXT COLUMN ───────────────────────────────────────────── */
+.hero-text-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* Eyebrow */
+.hero-eyebrow {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #007EA7;
+  line-height: 1.3;
+}
+
+/* Headline */
+.hero-headline {
+  font-size: clamp(40px, 5vw, 58px);
+  font-weight: 700;
+  line-height: 1.14;
+  letter-spacing: -0.025em;
+  color: #040F25;
+  /* Cap width so neither line wraps mid-phrase on desktop */
+  max-width: 14ch;
+}
+.hero-headline__line2 {
+  display: block;
+  color: #040F25;
+}
+
+/* Body */
+.hero-body {
+  font-size: 17px;
+  line-height: 1.65;
+  color: #475569;
+  max-width: 520px;
+}
+
+/* CTA group */
+.hero-cta-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.25rem;
+}
+
+/* CTA base */
+.hero-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 42px;
+  padding: 0 1.375rem;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  border: none;
+  outline: none;
+  transition: background-color 150ms ease, box-shadow 150ms ease, transform 100ms ease;
+  white-space: nowrap;
+}
+.hero-cta:focus-visible {
+  outline: 2px solid #007EA7;
+  outline-offset: 2px;
+}
+
+/* Primary CTA */
+.hero-cta--primary {
+  background-color: #007EA7;
+  color: #ffffff;
+  box-shadow: 0 1px 3px 0 rgba(0, 126, 167, 0.28);
+}
+.hero-cta--primary:hover {
+  background-color: #006A8E;
+  box-shadow: 0 2px 6px 0 rgba(0, 126, 167, 0.32);
+}
+.hero-cta--primary:active {
+  transform: translateY(1px);
+}
+
+/* Secondary CTA */
+.hero-cta--secondary {
+  background-color: #FFFFFF;
+  color: #040F25;
+  border: 1.5px solid #E2E8F0;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
+}
+.hero-cta--secondary:hover {
+  background-color: #F8FAFC;
+  border-color: #CBD5E1;
+}
+.hero-cta--secondary:active {
+  transform: translateY(1px);
+}
+
+/* Technology tag line */
+.hero-tech-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 12px;
+  font-weight: 500;
+  color: #94A3B8;
+  letter-spacing: 0.01em;
+  margin-top: 0.125rem;
+}
+.hero-tech-sep {
+  color: #CBD5E1;
+}
+
+/* ── VISUAL COLUMN ─────────────────────────────────────────── */
+.hero-visual-col {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* On mobile, ensure the stage doesn't push CTA far off-screen */
+  min-height: 340px;
+}
+
+/* Stage — the entire atmospheric composition.
+   Content-driven sizing: fits the certificate + SHA-256 chip naturally.
+   No large fixed min-height; the certificate drives the height. */
+.hero-stage {
+  position: relative;
+  width: 100%;
+  /* Allow the stage to grow up to 680px on large desktops */
+  max-width: min(100%, 680px);
+  /* Aspect ratio drives height from width — certificate is landscape */
+  aspect-ratio: 4 / 3.4;
+  opacity: 1;
+}
+
+/* Ambient outer ring — very subtle depth */
+.hero-stage__ambient-ring {
+  position: absolute;
+  inset: -16px;
+  border-radius: 28px;
+  background: radial-gradient(
+    ellipse 90% 80% at 50% 45%,
+    rgba(0, 126, 167, 0.08) 0%,
+    transparent 70%
+  );
+  pointer-events: none;
+}
+
+/* ── Floating metadata chips ───────────────────────────────── */
+.hero-chip {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 8px 12px;
+  box-shadow: 0 2px 8px 0 rgba(4, 15, 37, 0.07);
+  min-width: 0;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.hero-chip__label {
+  font-size: 10px;
+  font-weight: 500;
+  color: #94A3B8;
+  line-height: 1;
+  margin-bottom: 3px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.hero-chip__value {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #040F25;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  font-family: 'Courier New', Courier, monospace;
+}
+.hero-chip__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+.hero-chip__dot--blue  { background: #007EA7; }
+.hero-chip__dot--teal  { background: #0EA5E9; }
+.hero-chip__dot--green { background: #22C55E; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18); }
+
+/* SHA-256 chip — centered horizontally beneath the certificate.
+   Uses left:50% + translateX(-50%) so it always sits
+   directly below the certificate face regardless of stage width. */
+.hero-chip--hash {
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* ── RESPONSIVE ────────────────────────────────────────────── */
+
+/* Tablet: 768–1023px — reduce type, shrink stage */
+@media (max-width: 1023px) and (min-width: 768px) {
+  .hero-headline {
+    font-size: clamp(34px, 4.5vw, 48px);
+  }
+  .hero-body {
+    font-size: 16px;
+  }
+  .hero-stage {
+    max-width: min(100%, 420px);
+  }
+}
+
+/* Mobile: below 768px — stack layout */
+@media (max-width: 767px) {
+  .hero-inner {
+    grid-template-columns: 1fr;
+    gap: 2rem;
+    padding-top: 1.75rem;
+    padding-bottom: 2.5rem;
+  }
+
+  .hero-headline {
+    font-size: clamp(34px, 9vw, 44px);
+  }
+
+  .hero-body {
+    font-size: 16px;
+    max-width: 100%;
+  }
+
+  /* On mobile the visual column comes AFTER text (DOM order) */
+  .hero-visual-col {
+    order: 1; /* text col has no explicit order so defaults to DOM order */
+    min-height: 260px;
+  }
+
+  .hero-stage {
+    max-width: min(100%, 340px);
+    width: 90%;
+  }
+
+  /* Chip centered on mobile — same rule applies */
+  .hero-chip--hash {
+    bottom: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+
+/* Very small: 375px */
+@media (max-width: 400px) {
+  .hero-headline {
+    font-size: 32px;
+  }
+  .hero-stage {
+    max-width: 300px;
+  }
+  .hero-chip {
+    padding: 6px 9px;
+  }
+  .hero-chip__value {
+    font-size: 10.5px;
+  }
+}
+
+/* =============================================================
+   CERTIFICATE 3D — Hero visual component
+   All classes prefixed cert3d-* to avoid collision.
+   ============================================================= */
+
+/* ── Idle float keyframe ───────────────────────────────────────
+   Stronger resting perspective — the certificate floats with
+   a visible 3D tilt: rotateX gives top-edge recession,
+   rotateY tilts the right side toward the viewer.
+   The vertical travel is subtle — just enough to feel alive.
+   ─────────────────────────────────────────────────────────── */
+@keyframes cert3d-float {
+  0%, 100% {
+    transform:
+      rotateX(calc(6deg  + var(--ptr-rx, 0deg)))
+      rotateY(calc(-10deg + var(--ptr-ry, 0deg)))
+      translateZ(0px)
+      translateY(0px);
+  }
+  50% {
+    transform:
+      rotateX(calc(4deg  + var(--ptr-rx, 0deg)))
+      rotateY(calc(-8deg + var(--ptr-ry, 0deg)))
+      translateZ(4px)
+      translateY(-10px);
+  }
+}
+
+/* ── Scene (sets perspective) ──────────────────────────────────
+   Wider perspective (1500px) makes the 3D projection less
+   exaggerated — the certificate looks like a real physical
+   sheet rather than an extreme fisheye distortion.
+   perspective-origin shifted slightly right to match the
+   rotateY tilt direction.
+   ─────────────────────────────────────────────────────────── */
+.cert3d-scene {
+  position: relative;
+  perspective: 1500px;
+  perspective-origin: 55% 45%;
+  width: 100%;
+  /* Scene expands with the wider hero stage */
+  max-width: 640px;
+  aspect-ratio: 4 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── Soft drop shadow under the cert ──────────────────────────
+   Multi-layer shadow: large soft outer halo + tighter inner
+   contact shadow. Together they sell the elevation.
+   No black. No neon. Believable soft shadow.
+   ─────────────────────────────────────────────────────────── */
+.cert3d-shadow {
+  position: absolute;
+  bottom: 4%;
+  left: 8%;
+  right: 8%;
+  height: 40px;
+  /* Two-layer shadow: outer halo + inner contact */
+  background:
+    radial-gradient(ellipse 85% 50% at 50% 90%, rgba(4, 15, 37, 0.12) 0%, transparent 80%),
+    radial-gradient(ellipse 55% 40% at 50% 80%, rgba(4, 15, 37, 0.10) 0%, transparent 60%);
+  filter: blur(10px);
+  border-radius: 50%;
+  pointer-events: none;
+  transform: scaleX(1.05);
+}
+
+/* ── Ambient teal glow ───────────────────────────────────── */
+.cert3d-glow {
+  position: absolute;
+  inset: -24px;
+  background: radial-gradient(ellipse 70% 65% at 55% 48%, rgba(0, 126, 167, 0.11) 0%, transparent 70%);
+  pointer-events: none;
+  border-radius: 50%;
+}
+
+/* ── Card wrapper ──────────────────────────────────────────────
+   The card fills the scene width — up to 600px on large desktop.
+   The 92% width keeps a small breathing margin inside the scene.
+   ─────────────────────────────────────────────────────────── */
+.cert3d-card {
+  position: relative;
+  width: 92%;
+  max-width: 600px;
+  aspect-ratio: 1.42 / 1;
+  transform-style: preserve-3d;
+  animation: cert3d-float 6.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* ── Edge depth ────────────────────────────────────────────────
+   Slightly deeper edges (7px) give the certificate a more
+   convincing physical thickness — a premium printed document
+   floating in space. Light gradient matches the perspective
+   direction: top-lit, so right edge catches ambient light.
+   ─────────────────────────────────────────────────────────── */
+.cert3d-edge {
+  position: absolute;
+  pointer-events: none;
+}
+.cert3d-edge--right {
+  right: -7px;
+  top: 7px;
+  width: 7px;
+  bottom: 0;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(to right, #C8D8E8, #D8E2EE);
+  opacity: 0.85;
+}
+.cert3d-edge--bottom {
+  bottom: -7px;
+  left: 7px;
+  height: 7px;
+  right: 0;
+  border-radius: 0 0 4px 4px;
+  background: linear-gradient(to bottom, #B8C8D8, #CBD5E1);
+  opacity: 0.80;
+}
+
+/* ── Certificate face ──────────────────────────────────────────
+   Face gains a more pronounced shadow stack to reinforce
+   the elevation story created by the 3D transform.
+   The outline ring at offset 6px adds a subtle halo effect
+   that distinguishes the certificate from the background.
+   ─────────────────────────────────────────────────────────── */
+.cert3d-face {
+  position: absolute;
+  inset: 0;
+  background: #FDFEFF;
+  border-radius: 6px;
+  border: 1.5px solid #C8D5E4;
+  outline: 1px solid rgba(0, 126, 167, 0.14);
+  outline-offset: 6px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 12px;
+  gap: 0;
+  box-shadow:
+    0 1px 4px 0  rgba(4, 15, 37, 0.06),
+    0 6px 16px 0 rgba(4, 15, 37, 0.08),
+    0 20px 48px 0 rgba(4, 15, 37, 0.05),
+    inset 0 1px 0 rgba(255,255,255,0.95);
+}
+
+/* ── Specular highlight ───────────────────────────────────── */
+.cert3d-specular {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 40%;
+  background: linear-gradient(175deg, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.04) 55%, transparent 100%);
+  pointer-events: none;
+  border-radius: 6px 6px 0 0;
+}
+
+/* ── Header ───────────────────────────────────────────────── */
+.cert3d-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.cert3d-header__mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, #007EA7 0%, #005F80 100%);
+  flex-shrink: 0;
+}
+.cert3d-header__mark-icon {
+  font-size: 10px;
+  color: rgba(255,255,255,0.9);
+  line-height: 1;
+}
+.cert3d-header__title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.cert3d-header__org {
+  font-size: 7.5px;
+  font-weight: 500;
+  color: #64748B;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cert3d-header__doc-type {
+  font-size: 9px;
+  font-weight: 700;
+  color: #040F25;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+}
+
+/* ── Ruling lines ─────────────────────────────────────────── */
+.cert3d-rule {
+  height: 1px;
+  background: linear-gradient(to right, transparent, #007EA7 30%, #007EA7 70%, transparent);
+  opacity: 0.25;
+  margin: 9px 0;
+  flex-shrink: 0;
+}
+.cert3d-rule--light {
+  opacity: 0.12;
+  margin: 6px 0;
+}
+
+/* ── Body ─────────────────────────────────────────────────── */
+.cert3d-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  flex: 1;
+  gap: 3px;
+  justify-content: center;
+}
+.cert3d-body__certifies {
+  font-size: 8px;
+  color: #64748B;
+  font-style: italic;
+  letter-spacing: 0.01em;
+  line-height: 1.4;
+}
+.cert3d-body__recipient {
+  font-size: 17px;
+  font-weight: 700;
+  color: #040F25;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  font-variant: small-caps;
+}
+.cert3d-body__completion {
+  font-size: 7.5px;
+  color: #64748B;
+  font-style: italic;
+  margin-top: 2px;
+  line-height: 1.4;
+}
+.cert3d-body__programme {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  margin-top: 3px;
+}
+.cert3d-body__degree {
+  font-size: 11px;
+  font-weight: 600;
+  color: #007EA7;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+.cert3d-body__field {
+  font-size: 9.5px;
+  font-weight: 500;
+  color: #334155;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+
+/* ── Footer metadata ──────────────────────────────────────── */
+.cert3d-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.cert3d-meta__col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cert3d-meta__col--hash {
+  text-align: right;
+}
+.cert3d-meta__label {
+  font-size: 6.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94A3B8;
+  white-space: nowrap;
+}
+.cert3d-meta__value {
+  font-size: 8px;
+  font-weight: 600;
+  color: #334155;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cert3d-meta__value--mono {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 7.5px;
+  color: #007EA7;
+}
+
+/* ── Security seal ────────────────────────────────────────── */
+.cert3d-seal {
+  position: absolute;
+  bottom: 26px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+}
+.cert3d-seal__ring {
+  position: absolute;
+  border-radius: 50%;
+  border-style: solid;
+  border-color: rgba(0, 126, 167, 0.22);
+}
+.cert3d-seal__ring--outer {
+  inset: 0;
+  border-width: 1.5px;
+}
+.cert3d-seal__ring--inner {
+  inset: 6px;
+  border-width: 1px;
+  border-color: rgba(0, 126, 167, 0.15);
+}
+.cert3d-seal__core {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(0, 126, 167, 0.07);
+}
+.cert3d-seal__icon {
+  font-size: 7px;
+  color: #007EA7;
+  opacity: 0.7;
+}
+
+/* ── Security micro-label ─────────────────────────────────── */
+.cert3d-security-label {
+  position: absolute;
+  bottom: 6px;
+  left: 20px;
+  font-size: 6px;
+  color: #94A3B8;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: calc(100% - 60px);
+}
+
+/* ── RESPONSIVE ────────────────────────────────────────────── */
+
+@media (max-width: 1023px) and (min-width: 768px) {
+  .cert3d-scene           { max-width: 440px; }
+  .cert3d-card            { max-width: 420px; }
+  .cert3d-body__recipient { font-size: 15px; }
+}
+
+@media (max-width: 767px) {
+  .cert3d-scene           { max-width: 360px; width: 92%; }
+  .cert3d-card            { max-width: 340px; }
+  .cert3d-body__recipient { font-size: 14px; }
+  .cert3d-header__org     { font-size: 6.5px; }
+}
+
+@media (max-width: 400px) {
+  .cert3d-scene           { max-width: 300px; }
+  .cert3d-card            { max-width: 280px; }
+  .cert3d-body__recipient { font-size: 11px; }
+  .cert3d-header__doc-type { font-size: 7.5px; }
+}
+
+/* ── REDUCED MOTION ────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .cert3d-card {
+    animation: none;
+    transform:
+      rotateX(6deg)
+      rotateY(-10deg)
+      translateY(0);
+  }
+}
+
+/* =============================================================
+   LANDING PAGE — SHARED SECTION TYPOGRAPHY COMPONENTS
+   Prefixed lp-* for all shared section elements.
+   ============================================================= */
+
+/* ── Section header block ─────────────────────────────────── */
+.lp-section-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  max-width: 680px;
+  margin-bottom: 2.75rem;
+}
+.lp-section-header--dark {
+  /* allow full width on dark sections */
+  max-width: 640px;
+}
+
+/* Eyebrow */
+.lp-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #007EA7;
+}
+
+/* Section heading */
+.lp-heading {
+  font-size: clamp(26px, 3.5vw, 38px);
+  font-weight: 700;
+  color: #040F25;
+  line-height: 1.15;
+  letter-spacing: -0.018em;
+}
+.lp-heading__accent {
+  color: #007EA7;
+}
+
+/* Section subtext */
+.lp-subtext {
+  font-size: 16px;
+  line-height: 1.7;
+  color: #475569;
+  max-width: 580px;
+}
+
+/* Section vertical padding — content-driven 72–104px */
+.landing-section {
+  padding-top: 4.5rem;
+  padding-bottom: 4.5rem;
+}
+@media (min-width: 640px) {
+  .landing-section {
+    padding-top: 5rem;
+    padding-bottom: 5rem;
+  }
+}
+@media (min-width: 1024px) {
+  .landing-section {
+    padding-top: 5.25rem;
+    padding-bottom: 5.25rem;
+  }
+}
+
+/* =============================================================
+   PROBLEM SECTION  (prob-*)
+   ============================================================= */
+
+/* 2-column header row on desktop to utilize full horizontal space */
+.prob-header-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2rem;
+  margin-bottom: 2.75rem;
+  align-items: flex-start;
+}
+
+@media (min-width: 1024px) {
+  .prob-header-row {
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 3rem;
+    align-items: center;
+  }
+}
+
+.prob-header-copy {
+  max-width: 680px;
+}
+
+/* Visual Dilemma Card — fills the right space with technical contrast */
+.prob-dilemma-card {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 1.25rem 1.5rem;
+  box-shadow: 0 4px 18px -2px rgba(4, 15, 37, 0.04);
+}
+
+.prob-dilemma-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.875rem;
+  padding-bottom: 0.625rem;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.prob-dilemma-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #040F25;
+}
+
+.prob-dilemma-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #007EA7;
+  background: rgba(0, 126, 167, 0.08);
+  padding: 2px 8px;
+  border-radius: 9999px;
+  border: 1px solid rgba(0, 126, 167, 0.15);
+}
+
+.prob-dilemma-comparison {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.prob-dilemma-item {
+  display: flex;
+  gap: 0.875rem;
+  align-items: flex-start;
+  padding: 0.75rem 0.875rem;
+  border-radius: 8px;
+}
+
+.prob-dilemma-item--warn {
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+}
+
+.prob-dilemma-item--trust {
+  background: rgba(0, 126, 167, 0.04);
+  border: 1px solid rgba(0, 126, 167, 0.2);
+}
+
+.prob-dilemma-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.prob-dilemma-icon-wrap--warn {
+  background: rgba(245, 158, 11, 0.15);
+}
+
+.prob-dilemma-icon-wrap--trust {
+  background: rgba(0, 126, 167, 0.12);
+}
+
+/* 3-column equal grid across full container width */
+.prob-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+  margin-bottom: 2rem;
+}
+
+@media (min-width: 768px) {
+  .prob-cards-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.5rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .prob-cards-grid {
+    gap: 2rem;
+  }
+}
+
+.prob-card {
+  display: flex;
+  flex-direction: column;
+  padding: 1.75rem 1.5rem;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.prob-card:hover {
+  border-color: rgba(0, 126, 167, 0.35);
+  box-shadow: 0 8px 24px -4px rgba(4, 15, 37, 0.07);
+  transform: translateY(-2px);
+}
+
+.prob-card--accent {
+  border-color: rgba(0, 126, 167, 0.38);
+  background: rgba(0, 126, 167, 0.015);
+  box-shadow: 0 0 0 1px rgba(0, 126, 167, 0.12), 0 4px 16px -2px rgba(0, 126, 167, 0.06);
+}
+
+.prob-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.25rem;
+}
+
+.prob-card__step {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #64748B;
+}
+
+.prob-card__step--accent {
+  color: #007EA7;
+}
+
+.prob-card__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: rgba(0, 126, 167, 0.08);
+  border: 1px solid rgba(0, 126, 167, 0.16);
+  color: #007EA7;
+  flex-shrink: 0;
+}
+
+.prob-card__icon--accent {
+  background: rgba(0, 126, 167, 0.14);
+  border-color: rgba(0, 126, 167, 0.3);
+  color: #007EA7;
+}
+
+.prob-card__title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #040F25;
+  margin-bottom: 0.5rem;
+  line-height: 1.3;
+}
+
+.prob-card__desc {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #64748B;
+  margin-bottom: 1.5rem;
+  flex: 1;
+}
+
+.prob-card__footer {
+  margin-top: auto;
+}
+
+.prob-card__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  letter-spacing: 0.02em;
+}
+
+.prob-card__tag--warn {
+  color: #92400E;
+  background: #FEF3C7;
+  border: 1px solid #FDE68A;
+}
+
+.prob-card__tag--accent {
+  color: #007EA7;
+  background: rgba(0, 126, 167, 0.09);
+  border: 1px solid rgba(0, 126, 167, 0.22);
+}
+
+.prob-card__tag--success {
+  color: #166534;
+  background: #DCFCE7;
+  border: 1px solid #BBF7D0;
+}
+
+/* Trust Banner at bottom of ProblemSection */
+.prob-trust-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+/* =============================================================
+   VERIFICATION FLOW SECTION  (flow-*)
+   ============================================================= */
+
+.flow-steps {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.25rem;
+}
+
+@media (min-width: 1024px) {
+  .flow-steps {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.75rem;
+  }
+}
+
+.flow-step {
+  position: relative;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 1.375rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+/* SHA-256 step (step 02) — visually emphasized as the central bridge */
+.flow-step--sha256 {
+  background: rgba(0, 126, 167, 0.04);
+  border-color: rgba(0, 126, 167, 0.3);
+  box-shadow: 0 0 0 3px rgba(0, 126, 167, 0.06);
+}
+.flow-step--sha256 .flow-step__num { color: #007EA7; }
+.flow-step--sha256 .flow-step__title { color: #007EA7; }
+.flow-step--sha256 .flow-step__icon-wrap { color: #007EA7; }
+
+/* SHA-256 label badge */
+.flow-step__sha-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 0.25rem;
+  padding: 2px 7px;
+  background: rgba(0, 126, 167, 0.1);
+  border: 1px solid rgba(0, 126, 167, 0.2);
+  border-radius: 99px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #007EA7;
+  font-family: 'Courier New', Courier, monospace;
+  align-self: flex-start;
+}
+
+/* Right-edge connector between steps on desktop */
+.flow-step__connector {
+  display: none;
+  position: absolute;
+  right: -0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.5rem;
+  height: 1px;
+  background: #E2E8F0;
+  z-index: 1;
+}
+@media (min-width: 1024px) {
+  .flow-step__connector {
+    display: block;
+  }
+}
+
+/* SHA-256 connector has a teal tint on desktop */
+.flow-step--sha256 .flow-step__connector {
+  background: rgba(0, 126, 167, 0.3);
+}
+
+.flow-step__num {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #94A3B8;
+  font-variant-numeric: tabular-nums;
+}
+
+.flow-step__icon-wrap {
+  color: #007EA7;
+}
+
+.flow-step__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #040F25;
+  line-height: 1.3;
+}
+
+.flow-step__desc {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #64748B;
+}
+
+.flow-step__content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+
+@media (max-width: 639px) {
+  .flow-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =============================================================
+   SECURITY ARCHITECTURE SECTION  (sec-*)
+   Light system: #FFFFFF background, #FFFFFF cards, #E2E8F0 borders
+   ============================================================= */
+
+/* Security Architecture 2-column header */
+.sec-header-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.75rem;
+  margin-bottom: 2.5rem;
+  align-items: flex-start;
+}
+
+@media (min-width: 1024px) {
+  .sec-header-row {
+    grid-template-columns: 1.2fr 0.8fr;
+    gap: 3rem;
+    align-items: center;
+  }
+}
+
+.sec-header-copy {
+  max-width: 680px;
+}
+
+.sec-header-spec-card {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+  box-shadow: 0 2px 10px -2px rgba(4, 15, 37, 0.03);
+}
+
+.sec-spec-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.sec-spec-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #040F25;
+}
+
+.sec-spec-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #007EA7;
+  background: rgba(0, 126, 167, 0.08);
+  padding: 2px 8px;
+  border-radius: 9999px;
+  border: 1px solid rgba(0, 126, 167, 0.15);
+}
+
+.sec-spec-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.sec-spec-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.45;
+}
+
+.sec-spec-num {
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #007EA7;
+  flex-shrink: 0;
+}
+
+.sec-spec-text {
+  flex: 1;
+}
+
+/* Architecture Diagram */
+.sec-arch-diagram {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 2.5rem;
+  padding: 1.5rem;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+}
+
+@media (min-width: 1024px) {
+  .sec-arch-diagram {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0;
+    padding: 1.75rem 2.5rem;
+  }
+}
+
+.sec-arch-tier {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 1.125rem 1.25rem;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  flex: 1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.sec-arch-tier--accent {
+  border-color: rgba(0, 126, 167, 0.4);
+  background: rgba(0, 126, 167, 0.02);
+  box-shadow: 0 0 0 1px rgba(0, 126, 167, 0.15), 0 2px 8px rgba(0, 126, 167, 0.06);
+}
+
+.sec-arch-tier__badge {
+  display: inline-flex;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748B;
+  margin-bottom: 2px;
+}
+
+.sec-arch-tier__badge--accent {
+  color: #007EA7;
+}
+
+.sec-arch-tier__title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #040F25;
+  margin: 0;
+}
+
+.sec-arch-tier__desc {
+  font-size: 12.5px;
+  color: #64748B;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.sec-arch-connector {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0.5rem;
+}
+
+@media (min-width: 1024px) {
+  .sec-arch-connector {
+    padding: 0 1.25rem;
+  }
+}
+
+.sec-arch-connector__label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #007EA7;
+  white-space: nowrap;
+}
+
+.sec-arch-connector__line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Security Pillars */
+.sec-pillars {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.5rem;
+}
+
+@media (min-width: 1280px) {
+  .sec-pillars {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.75rem;
+  }
+}
+
+@media (max-width: 767px) {
+  .sec-pillars {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sec-pillar {
+  display: flex;
+  gap: 1.25rem;
+  align-items: flex-start;
+  padding: 1.5rem;
+  border-radius: 12px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.sec-pillar__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  background: rgba(0, 126, 167, 0.08);
+  border: 1px solid rgba(0, 126, 167, 0.16);
+  color: #007EA7;
+  flex-shrink: 0;
+}
+
+.sec-pillar__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #040F25;
+  margin-bottom: 6px;
+  line-height: 1.3;
+}
+
+.sec-pillar__body {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: #64748B;
+}
+
+.sec-disclaimer {
+  margin-top: 2rem;
+  padding: 0.875rem 1.25rem;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-left: 3px solid #007EA7;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #64748B;
+  max-width: 680px;
+}
+
+/* =============================================================
+   IMMERSIVE CERTIFICATE SECTION  (immersive-* / imd-*)
+   Light system: #F8FAFC surrounding surface, #FFFFFF cards
+   ============================================================= */
+
+.immersive-inner {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2.5rem;
+  align-items: center;
+}
+
+@media (min-width: 1024px) {
+  .immersive-inner {
+    /* Slightly asymmetric: text ≈55%, diagram ≈45% */
+    grid-template-columns: 55fr 45fr;
+    gap: 4rem;
+    align-items: start;
+  }
+}
+
+@media (min-width: 1280px) {
+  .immersive-inner {
+    gap: 5rem;
+  }
+}
+
+.immersive-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.immersive-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin-top: 0.5rem;
+}
+
+.immersive-fact {
+  border-left: 2px solid #007EA7;
+  padding-left: 1rem;
+}
+
+.immersive-fact__term {
+  font-size: 13px;
+  font-weight: 600;
+  color: #040F25;
+  margin-bottom: 2px;
+}
+
+.immersive-fact__def {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #64748B;
+  margin: 0;
+}
+
+/* Flow diagram */
+.immersive-diagram {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+.imd-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0.875rem 1.25rem;
+  border-radius: 10px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  width: 230px;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(4, 15, 37, 0.03);
+}
+
+.imd-node--cert {
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  box-shadow: 0 4px 14px rgba(4, 15, 37, 0.05);
+  width: 240px;
+  padding: 1rem 1.25rem;
+}
+.imd-node--cert .imd-node__label {
+  color: #040F25;
+  font-size: 13px;
+  font-weight: 700;
+}
+.imd-node--hash  { background: rgba(0, 126, 167, 0.06); border-color: rgba(0, 126, 167, 0.35); }
+.imd-node--chain { background: #FFFFFF; }
+.imd-node--verified {
+  background: rgba(34, 197, 94, 0.08);
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+/* SHA-256 Fingerprint node — visual bridge emphasis */
+.imd-node--bridge {
+  background: rgba(0, 126, 167, 0.06);
+  border-color: #007EA7;
+  border-width: 1.5px;
+  box-shadow: 0 0 0 3px rgba(0, 126, 167, 0.1), 0 2px 8px rgba(0, 126, 167, 0.08);
+  width: 240px;
+}
+.imd-node--bridge .imd-node__label {
+  color: #007EA7;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Demo tag — small parenthetical to clarify example data */
+.imd-node__demo-tag {
+  font-size: 8px;
+  color: #64748B;
+  opacity: 0.7;
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.imd-node__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.imd-node__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #040F25;
+  letter-spacing: 0.02em;
+}
+
+.imd-node__mono {
+  font-size: 10px;
+  font-family: ui-monospace, Courier, monospace;
+  color: #007EA7;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+
+.imd-node__meta {
+  font-size: 9.5px;
+  color: #64748B;
+  letter-spacing: 0.02em;
+}
+
+/* Arrow between nodes */
+.imd-arrow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 0;
+  color: #94A3B8;
+}
+
+.imd-arrow__line {
+  width: 1px;
+  height: 12px;
+  background: #CBD5E1;
+}
+
+.imd-arrow__head {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.imd-arrow__label {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #007EA7;
+}
+
+/* =============================================================
+   INTERACTIVE VERIFICATION SECTION / PRODUCT PREVIEW  (ivs-*)
+   ============================================================= */
+
+.ivs-product-window {
+  /* Wider window to use the wider container better */
+  max-width: 1060px;
+  margin: 0 auto;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 10px 40px -4px rgba(4, 15, 37, 0.09), 0 0 0 1px rgba(226, 232, 240, 0.7);
+}
+
+.ivs-browser-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: #F8FAFC;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.ivs-browser-dots {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.ivs-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.ivs-dot--red   { background: #FCA5A5; }
+.ivs-dot--amber { background: #FCD34D; }
+.ivs-dot--green { background: #86EFAC; }
+
+.ivs-browser-address {
+  display: none;
+  align-items: center;
+  font-size: 11.5px;
+  font-family: ui-monospace, monospace;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  padding: 3px 14px;
+  color: #64748B;
+}
+@media (min-width: 640px) {
+  .ivs-browser-address {
+    display: inline-flex;
+  }
+}
+.ivs-address-protocol { color: #94A3B8; }
+.ivs-address-domain   { color: #040F25; font-weight: 600; }
+.ivs-address-path     { color: #007EA7; }
+
+.ivs-browser-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #15803D;
+  background: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.2);
+  border-radius: 99px;
+  padding: 2px 8px;
+}
+
+.ivs-badge-indicator {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #16A34A;
+}
+
+.ivs-product-body {
+  padding: 1.5rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+@media (min-width: 640px) {
+  .ivs-product-body {
+    padding: 1.75rem 2rem;
+    gap: 1.5rem;
+  }
+}
+
+.ivs-product-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.ivs-product-icon-wrap {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: rgba(0, 126, 167, 0.08);
+  border: 1px solid rgba(0, 126, 167, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ivs-product-title {
+  font-size: 16.5px;
+  font-weight: 700;
+  color: #040F25;
+  margin: 0;
+  line-height: 1.25;
+}
+
+.ivs-product-subtitle {
+  font-size: 12.5px;
+  color: #64748B;
+  margin: 2px 0 0 0;
+}
+
+.ivs-product-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #007EA7;
+  background: rgba(0, 126, 167, 0.06);
+  border: 1px solid rgba(0, 126, 167, 0.18);
+  border-radius: 6px;
+  padding: 3px 9px;
+}
+
+.ivs-product-divider {
+  height: 1px;
+  background: #E2E8F0;
+  width: 100%;
+}
+
+.ivs-form-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.ivs-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ivs-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #040F25;
+}
+
+.ivs-sample-id-hint {
+  font-size: 11.5px;
+  color: #94A3B8;
+  font-family: ui-monospace, monospace;
+}
+
+.ivs-dropzone-large {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 1.75rem 1.25rem;
+  border: 2px dashed #CBD5E1;
+  border-radius: 10px;
+  background: #F8FAFC;
+  transition: all 150ms ease;
+  cursor: pointer;
+}
+.ivs-dropzone-large:hover {
+  border-color: #007EA7;
+  background: rgba(0, 126, 167, 0.02);
+}
+
+.ivs-dropzone-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.ivs-dropzone-primary-text {
+  font-size: 13.5px;
+  color: #040F25;
+  margin: 0;
+}
+
+.ivs-dropzone-hint {
+  font-size: 12px;
+  color: #94A3B8;
+  margin: 2px 0 0 0;
+}
+
+.ivs-dropzone-tech-note {
+  font-size: 11px;
+  font-weight: 500;
+  color: #007EA7;
+  background: rgba(0, 126, 167, 0.06);
+  padding: 2px 10px;
+  border-radius: 99px;
+  margin-top: 4px;
+}
+
+.ivs-input-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  background: #FAFBFC;
+  font-family: ui-monospace, monospace;
+  font-size: 13.5px;
+  color: #040F25;
+}
+
+.ivs-input-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #15803D;
+  background: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.2);
+  border-radius: 4px;
+  padding: 2px 7px;
+}
+
+.ivs-action-button {
+  width: 100%;
+  height: 44px;
+  background: #007EA7;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0, 126, 167, 0.25);
+  transition: background-color 150ms ease;
+}
+.ivs-action-button:hover {
+  background: #006A8E;
+}
+
+.ivs-product-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid #E2E8F0;
+}
+
+.ivs-footer-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #007EA7;
+  flex-shrink: 0;
+}
+
+.ivs-footer-text {
+  font-size: 12px;
+  color: #64748B;
+  margin: 0;
+}
+
+.ivs-footer-link {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #007EA7;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+.ivs-footer-link:hover {
+  text-decoration: underline;
+  color: #006A8E;
+}
+
+/* =============================================================
+   USE CASES SECTION  (uc-*)
+   ============================================================= */
+
+.uc-cases {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .uc-cases {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.75rem;
+  }
+}
+
+.uc-case {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.75rem 1.5rem;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+}
+
+.uc-case__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: rgba(0, 126, 167, 0.07);
+  border: 1px solid rgba(0, 126, 167, 0.12);
+  color: #007EA7;
+}
+
+.uc-case__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #040F25;
+  line-height: 1.3;
+}
+
+.uc-case__body {
+  font-size: 14px;
+  line-height: 1.7;
+  color: #64748B;
+  flex: 1;
+}
+
+.uc-case__detail {
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94A3B8;
+  margin-top: 0.25rem;
+}
+
+/* =============================================================
+   FINAL CTA SECTION  (cta-*)
+   Light visual system on #F8FAFC
+   ============================================================= */
+
+.cta-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 1.25rem;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.cta-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: rgba(0, 126, 167, 0.08);
+  border: 1px solid rgba(0, 126, 167, 0.18);
+  margin-bottom: 0.25rem;
+}
+
+.cta-heading {
+  font-size: clamp(26px, 3.5vw, 38px);
+  font-weight: 700;
+  color: #040F25;
+  line-height: 1.18;
+  letter-spacing: -0.018em;
+}
+
+.cta-body {
+  font-size: 16px;
+  line-height: 1.7;
+  color: #475569;
+  max-width: 500px;
+}
+
+.cta-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 1.75rem;
+  background: #007EA7;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 0.25rem;
+  box-shadow: 0 2px 8px rgba(0, 126, 167, 0.28);
+  transition: background-color 150ms ease;
+}
+.cta-button:hover  { background: #006A8E; }
+.cta-button:active { transform: translateY(1px); }
+.cta-button:focus-visible { outline: 2px solid #007EA7; outline-offset: 2px; }
+
+.cta-tech {
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748B;
+  letter-spacing: 0.06em;
+  margin-top: 0.25rem;
+}
+
+/* =============================================================
+   DARK SECTION — navy/tailwind compat shim
+   "bg-navy" used in LandingFooter maps to #040F25
+   ============================================================= */
+.bg-navy {
+  background-color: #040F25;
+}
+.text-primary {
+  color: #007EA7;
+}
+
+/* =============================================================
+   LOGIN PAGE — Premium Light Security SaaS Interface
+   All classes prefixed login-* to avoid collision.
+
+   Visual system:
+   - Light canvas & page background: #FFFFFF
+   - Dark/black LetterGlitch characters: #040F25 / #232830 (~20% opacity)
+   - Light card: #FFFFFF, border: #E2E8F0, soft neutral shadow
+   - Primary brand accent: #007EA7
+   - Heading & labels: #040F25
+   - Body & supporting text: #475569
+   - Muted text: #64748B
+   ============================================================= */
+
+/* ── Root shell ──────────────────────────────────────────── */
+.login-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  width: 100%;
+  background-color: #FFFFFF;
+  overflow: hidden;
+}
+
+/* ── LetterGlitch canvas layer ───────────────────────────── */
+.login-canvas-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ── Subtle light overlay — ensures optimal readability behind card ── */
+.login-overlay {
+  display: none;
+}
+
+/* ── Top security status bar ─────────────────────────────── */
+.login-status-bar {
+  position: relative;
+  z-index: 10;
+  background: #FFFFFF;
+  border-bottom: 1px solid #E2E8F0;
+  height: 38px;
+  display: flex;
+  align-items: center;
+}
+
+.login-status-bar__inner {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.login-status-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #475569;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.login-status-item--center {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .login-status-item--center {
+    display: flex;
+  }
+}
+
+.login-status-item--right {
+  display: none;
+}
+
+@media (min-width: 480px) {
+  .login-status-item--right {
+    display: flex;
+  }
+}
+
+/* Pulsing status dot */
+@keyframes login-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.55; transform: scale(0.85); }
+}
+
+.login-status-pulse {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: login-pulse 2.5s ease-in-out infinite;
+}
+
+.login-status-pulse--green { background: #16A34A; }
+.login-status-pulse--blue  { background: #007EA7; }
+
+/* ── Main content area ───────────────────────────────────── */
+.login-main {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2.5rem 1.25rem;
+}
+
+/* ── Login panel — clean white SaaS card ─────────────────── */
+.login-panel {
+  width: 100%;
+  max-width: 420px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  padding: 2.25rem 2rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.05),
+    0 10px 30px -5px rgba(4, 15, 37, 0.08),
+    0 20px 40px -15px rgba(4, 15, 37, 0.06);
+}
+
+@media (min-width: 640px) {
+  .login-panel {
+    padding: 2.5rem 2.5rem 2.25rem;
+  }
+}
+
+/* Horizontal divider inside panel */
+.login-panel__divider {
+  height: 1px;
+  background: #E2E8F0;
+  margin: 0 -0.25rem;
+}
+
+/* ── Brand header ────────────────────────────────────────── */
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.login-brand__icon-wrap {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.login-brand__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.login-brand__wordmark {
+  font-size: 22px;
+  font-weight: 700;
+  color: #040F25;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  margin: 0;
+}
+
+.login-brand__wordmark-accent {
+  color: #007EA7;
+}
+
+.login-brand__tagline {
+  font-size: 12px;
+  color: #64748B;
+  margin: 0;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+
+/* ── Form header ─────────────────────────────────────────── */
+.login-form-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.login-form-header__title {
+  font-size: 17px;
+  font-weight: 600;
+  color: #040F25;
+  margin: 0;
+  line-height: 1.25;
+}
+
+.login-form-sub {
+  font-size: 13px;
+  color: #475569;
+  margin: 0 0 1.25rem 0;
+  line-height: 1.5;
+}
+
+/* ── Form ────────────────────────────────────────────────── */
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.login-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #040F25;
+  letter-spacing: 0.01em;
+}
+
+/* Light inputs */
+.login-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #040F25;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+  outline: none;
+}
+
+.login-input::placeholder {
+  color: #94A3B8;
+}
+
+.login-input:focus {
+  border-color: #007EA7;
+  box-shadow: 0 0 0 3px rgba(0, 126, 167, 0.12);
+}
+
+.login-input--error {
+  border-color: #EF4444;
+}
+
+.login-input--error:focus {
+  border-color: #EF4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
+}
+
+/* Password input wrapper */
+.login-input-wrap {
+  position: relative;
+}
+
+.login-input--password {
+  padding-right: 40px;
+}
+
+.login-toggle-password {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: #64748B;
+  background: none;
+  border: none;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 150ms ease;
+  padding: 0;
+}
+
+.login-toggle-password:hover {
+  color: #007EA7;
+}
+
+.login-toggle-password:focus-visible {
+  outline: 2px solid #007EA7;
+  outline-offset: 2px;
+  color: #007EA7;
+}
+
+/* Error display */
+.login-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #FEF2F2;
+  border: 1px solid #FEE2E2;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #DC2626;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.login-error__dot {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #DC2626;
+  flex-shrink: 0;
+  margin-top: 5px;
+}
+
+/* Submit button */
+.login-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 42px;
+  margin-top: 4px;
+  background: #007EA7;
+  color: #FFFFFF;
+  border: 1px solid #007EA7;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 100ms ease;
+  box-shadow: 0 1px 3px rgba(0, 126, 167, 0.2);
+}
+
+.login-submit:hover:not(:disabled) {
+  background: #006F94;
+  border-color: #006F94;
+}
+
+.login-submit:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.login-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.login-submit:focus-visible {
+  outline: 2px solid #007EA7;
+  outline-offset: 2px;
+}
+
+/* ── Security assurance row ──────────────────────────────── */
+.login-assurance {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.875rem;
+}
+
+.login-assurance__item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #64748B;
+  font-weight: 500;
+}
+
+.login-assurance__sep {
+  color: #E2E8F0;
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* ── Bottom footer ───────────────────────────────────────── */
+.login-footer {
+  position: relative;
+  z-index: 10;
+  padding: 0.875rem 1.5rem;
+  text-align: center;
+  border-top: 1px solid #E2E8F0;
+  background: #FFFFFF;
+}
+
+.login-footer__text {
+  font-size: 12px;
+  color: #475569;
+  margin: 0;
+  letter-spacing: 0.01em;
+}
+
+.login-footer__muted {
+  color: #64748B;
+}
+
+

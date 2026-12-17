@@ -13,6 +13,9 @@
  * ─────────────────────────────────────────────────────────────────────
  */
 
+/** The two technical verification methods */
+export type VerificationMethod = "BLOCKCHAIN" | "DATABASE";
+
 /** The four distinct verification states */
 export type VerificationStatus =
   | "VALID"
@@ -26,6 +29,7 @@ export type VerificationStatus =
 export interface CertificateRecord {
   id: number;
   certificateId: string;
+  recipientName?: string | null;
   originalFilename: string;
   storedFilename: string;
   mimeType: string;
@@ -36,6 +40,7 @@ export interface CertificateRecord {
   txHash: string;
   blockNumber: number;
   isRevoked: boolean;
+  verificationMethod?: VerificationMethod;
   registeredAt: string; // ISO-8601
   createdAt: string;    // ISO-8601
   updatedAt: string;    // ISO-8601
@@ -44,16 +49,20 @@ export interface CertificateRecord {
 /** Input to the certificate registration workflow */
 export interface RegisterCertificateInput {
   certificateId: string;
+  recipientName?: string | null;
   fileBuffer: Buffer;
   originalFilename: string;
   mimeType: string;
   /** Application user ID of the registering ISSUER (optional) */
   issuerUserId?: number | null;
+  /** Technical verification method (default: BLOCKCHAIN) */
+  verificationMethod?: VerificationMethod;
 }
 
 /** Successful registration result returned to the caller */
 export interface RegisterCertificateResult {
   certificateId: string;
+  recipientName?: string | null;
   sha256Hex: string;
   txHash: string;
   blockNumber: number;
@@ -64,6 +73,8 @@ export interface RegisterCertificateResult {
   storedFilename: string;
   mimeType: string;
   fileSizeBytes: number;
+  verificationMethod?: VerificationMethod;
+  trustedRecord?: string;
 }
 
 /** Input to the certificate verification workflow */
@@ -74,6 +85,8 @@ export interface VerifyCertificateInput {
   requestedByUserId?: number | null;
   /** Client IP address for audit logging */
   requestIp?: string | null;
+  /** Technical verification method (default: BLOCKCHAIN) */
+  verificationMethod?: VerificationMethod;
 }
 
 /** Verification result model */
@@ -84,13 +97,23 @@ export interface VerifyCertificateResult {
   hashMatches: boolean;
   revoked: boolean;
   submittedHash: string;
+  storedHash?: string;
   issuerAddress?: string;
+  recipientName?: string | null;
+  issuerUsername?: string | null;
   registeredAt?: string; // ISO-8601
+  verificationMethod?: VerificationMethod;
+  trustedRecord?: string;
+  verificationSource?: string;
+  message?: string;
 }
 
 /** Query inspection details model */
 export interface CertificateDetailsResult {
   certificateId: string;
+  chainStatus: "ACTIVE" | "REVOKED" | "NOT_ON_CURRENT_CHAIN";
+  verificationMethod?: VerificationMethod;
+  trustedRecord?: string;
   blockchain: {
     exists: boolean;
     revoked: boolean;
@@ -98,6 +121,8 @@ export interface CertificateDetailsResult {
     registeredAt?: string;
   };
   local: {
+    recipientName?: string | null;
+    issuerUsername?: string | null;
     originalFilename: string;
     mimeType: string;
     fileSizeBytes: number;
@@ -107,24 +132,54 @@ export interface CertificateDetailsResult {
     issuerUserId: number | null;
     registeredAt: string;
     createdAt: string;
+    isRevoked?: boolean;
+    revokedAt?: string | null;
+    verificationMethod?: VerificationMethod;
   } | null;
 }
 
 /** Summary for certificate listing */
 export interface CertificateSummary {
   certificateId: string;
+  recipientName?: string | null;
   originalFilename: string;
   mimeType: string;
   fileSizeBytes: number;
   sha256Hex: string;
   issuerAddress: string;
   issuerUserId: number | null;
+  issuerUsername?: string | null;
   txHash: string;
   blockNumber: number;
   isRevoked: boolean;
+  isOnChain?: boolean;
+  chainStatus?: "ACTIVE" | "REVOKED" | "NOT_ON_CURRENT_CHAIN";
+  verificationMethod?: VerificationMethod;
   registeredAt: string;
   createdAt: string;
 }
+
+export interface DashboardStatsResult {
+  totalRegistered: number;
+  active: number;
+  revoked: number;
+  totalIssuers: number;
+  totalVerifiers: number;
+  totalVerifications: number;
+  blockchainConnected: boolean;
+  contractAddress?: string;
+  methods?: {
+    blockchain: number;
+    database: number;
+  };
+  userMetrics?: {
+    myTotal?: number;
+    myActive?: number;
+    myRevoked?: number;
+    myVerifications?: number;
+  };
+}
+
 
 // ---------------------------------------------------------------------------
 // Revocation (Phase 4)
@@ -152,7 +207,8 @@ export interface RevokeCertificateInput {
 /** Result returned by a successful revocation */
 export interface RevokeCertificateResult {
   certificateId: string;
-  txHash: string;
-  blockNumber: number;
+  txHash?: string;
+  blockNumber?: number;
   revokedAt: string; // ISO-8601
+  verificationMethod?: VerificationMethod;
 }

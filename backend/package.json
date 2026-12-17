@@ -8,10 +8,11 @@
   },
   "scripts": {
     "dev": "npx tsx watch src/server.ts",
+    "seed:dev": "node --experimental-sqlite --import tsx/esm scripts/seed-dev-users.ts",
     "build": "npx tsc --project tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "npx tsc --noEmit",
-    "test": "npm run test:hashing && npm run test:storage && npm run test:database && npm run test:blockchain && npm run test:registration && npm run test:verification && npm run test:password && npm run test:auth && npm run test:jwt && npm run test:login && npm run test:rbac && npm run test:revoke",
+    "test": "npm run test:hashing && npm run test:storage && npm run test:database && npm run test:blockchain && npm run test:registration && npm run test:verification && npm run test:password && npm run test:auth && npm run test:jwt && npm run test:login && npm run test:rbac && npm run test:revoke && npm run test:usermanagement && npm run test:activity && npm run test:consistency && npm run test:databasecerts",
     "test:hashing": "node --experimental-sqlite --import tsx/esm --test tests/hashing.test.ts",
     "test:storage": "node --experimental-sqlite --import tsx/esm --test tests/storage.test.ts",
     "test:database": "node --experimental-sqlite --import tsx/esm --test tests/database.test.ts",
@@ -23,7 +24,15 @@
     "test:jwt": "node --experimental-sqlite --import tsx/esm --test tests/jwt.test.ts",
     "test:login": "node --experimental-sqlite --import tsx/esm --test tests/authLogin.test.ts",
     "test:rbac": "node --experimental-sqlite --import tsx/esm --test tests/rbac.test.ts",
-    "test:revoke": "node --experimental-sqlite --import tsx/esm --test tests/revoke.test.ts"
+    "test:revoke": "node --experimental-sqlite --import tsx/esm --test tests/revoke.test.ts",
+    "test:usermanagement": "node --experimental-sqlite --import tsx/esm --test tests/userManagement.test.ts",
+    "test:activity": "node --experimental-sqlite --import tsx/esm --test tests/activity.test.ts",
+    "test:consistency": "node --experimental-sqlite --import tsx/esm --test tests/consistency.test.ts",
+    "test:databasecerts": "node --experimental-sqlite --import tsx/esm --test tests/databaseCertificates.test.ts",
+    "test:e2e": "node --experimental-sqlite --import tsx/esm --test tests/e2eLifecycle.test.ts",
+    "benchmark": "node ../benchmark/run-benchmark.mjs",
+    "benchmark:quick": "node ../benchmark/run-benchmark.mjs --quick",
+    "benchmark:scale": "node ../benchmark/run-benchmark.mjs --scalability"
   },
 
   "dependencies": {

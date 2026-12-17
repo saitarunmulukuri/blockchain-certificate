@@ -42,6 +42,14 @@ import {
   CHECK_ISSUER_USER_ID_COLUMN,
   ALTER_CERTIFICATES_ADD_ISSUER_USER_ID,
   CREATE_CERTIFICATES_ISSUER_USER_INDEX,
+  CHECK_RECIPIENT_NAME_COLUMN,
+  ALTER_CERTIFICATES_ADD_RECIPIENT_NAME,
+  CREATE_SYSTEM_METADATA_TABLE,
+  CHECK_VERIFICATION_METHOD_COLUMN,
+  ALTER_CERTIFICATES_ADD_VERIFICATION_METHOD,
+  CREATE_CERTIFICATES_METHOD_INDEX,
+  CHECK_VERIFICATION_LOGS_METHOD_COLUMN,
+  ALTER_VERIFICATION_LOGS_ADD_METHOD,
 } from "./schema.js";
 
 /** Singleton database connection */
@@ -117,8 +125,62 @@ export function initializeDatabase(dbPath?: string): DatabaseSync {
     db.exec(CREATE_CERTIFICATES_ISSUER_USER_INDEX);
   }
 
+  // ── Phase 1d: Add recipient_name to existing certificates table ─────────────
+  const recipientCol = db
+    .prepare(CHECK_RECIPIENT_NAME_COLUMN)
+    .get() as { cnt: number } | undefined;
+  if (!recipientCol || recipientCol.cnt === 0) {
+    db.exec(ALTER_CERTIFICATES_ADD_RECIPIENT_NAME);
+  }
+
+  // ── Phase 1e: System metadata table (deployment fingerprint & state) ───────
+  db.exec(CREATE_SYSTEM_METADATA_TABLE);
+
+  // ── Phase 1f: Add verification_method column to certificates table ─────────
+  const methodCol = db
+    .prepare(CHECK_VERIFICATION_METHOD_COLUMN)
+    .get() as { cnt: number } | undefined;
+  if (!methodCol || methodCol.cnt === 0) {
+    db.exec(ALTER_CERTIFICATES_ADD_VERIFICATION_METHOD);
+    db.exec(CREATE_CERTIFICATES_METHOD_INDEX);
+  }
+
+  // ── Phase 1g: Add verification_method column to verification_logs table ────
+  const logMethodCol = db
+    .prepare(CHECK_VERIFICATION_LOGS_METHOD_COLUMN)
+    .get() as { cnt: number } | undefined;
+  if (!logMethodCol || logMethodCol.cnt === 0) {
+    db.exec(ALTER_VERIFICATION_LOGS_ADD_METHOD);
+  }
+
   _db = db;
   return db;
+}
+
+/**
+ * Get a value from the system_metadata table by key.
+ */
+export function getSystemMetadata(key: string): string | null {
+  const db = getDb();
+  const row = db
+    .prepare("SELECT value FROM system_metadata WHERE key = ?")
+    .get(key) as { value: string } | undefined;
+  return row ? row.value : null;
+}
+
+/**
+ * Set or update a value in the system_metadata table.
+ */
+export function setSystemMetadata(key: string, value: string): void {
+  const db = getDb();
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO system_metadata (key, value, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET
+      value = excluded.value,
+      updated_at = excluded.updated_at
+  `).run(key, value, now);
 }
 
 /**
@@ -131,3 +193,4 @@ export function closeDatabase(): void {
     _db = null;
   }
 }
+
